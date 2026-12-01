@@ -21,6 +21,11 @@ function normalizeBookingId(rawId) {
   return String(rawId || '').replace(/^#/, '').trim().toUpperCase();
 }
 
+// Keep ONLY Telegram-allowed secret token characters (A-Z, a-z, 0-9, _, -)
+function sanitizeWebhookSecret(rawSecret) {
+  return String(rawSecret || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 256);
+}
+
 // Mask phone numbers (Cambodia formats & 8-12 digit sequences) to prevent off-platform bypass
 function sanitizeChatText(rawText) {
   const text = String(rawText || '').trim();
@@ -275,9 +280,10 @@ async function handleApiPost(request, env, corsHeaders) {
 
     // Verify Telegram Webhook Secret Token if configured in Cloudflare Environment Variables
     const isTelegramUpdate = Boolean(body && (body.callback_query || body.message));
-    if (isTelegramUpdate && env.TELEGRAM_WEBHOOK_SECRET) {
-      const secretHeader = request.headers.get('X-Telegram-Bot-Api-Secret-Token') || '';
-      if (secretHeader !== env.TELEGRAM_WEBHOOK_SECRET) {
+    const cleanSecret = sanitizeWebhookSecret(env.TELEGRAM_WEBHOOK_SECRET);
+    if (isTelegramUpdate && cleanSecret) {
+      const secretHeader = sanitizeWebhookSecret(request.headers.get('X-Telegram-Bot-Api-Secret-Token') || '');
+      if (secretHeader !== cleanSecret) {
         return new Response(JSON.stringify({ ok: false, description: 'Unauthorized webhook' }), {
           status: 401,
           headers: corsHeaders,
@@ -719,7 +725,7 @@ export default {
         return new Response(null, { status: 204, headers: corsHeaders });
       }
       if (request.method === 'GET') {
-        // One-click Webhook Registration Route (registers URL + secret_token safely on server)
+        // One-click Webhook Registration Route (registers URL + sanitized secret_token safely on server)
         if (url.searchParams.get('setup_webhook') === '1') {
           const botToken = env.TELEGRAM_BOT_TOKEN;
           if (!botToken) {
@@ -730,13 +736,14 @@ export default {
           }
 
           const webhookUrl = `${url.origin}/khmermove-api`;
+          const cleanSecret = sanitizeWebhookSecret(env.TELEGRAM_WEBHOOK_SECRET);
           const payload = {
             url: webhookUrl,
             allowed_updates: ['message', 'callback_query'],
             drop_pending_updates: false,
           };
-          if (env.TELEGRAM_WEBHOOK_SECRET) {
-            payload.secret_token = env.TELEGRAM_WEBHOOK_SECRET;
+          if (cleanSecret) {
+            payload.secret_token = cleanSecret;
           }
 
           const setRes = await fetch(`https://api.telegram.org/bot${botToken}/setWebhook`, {
@@ -754,7 +761,8 @@ export default {
               {
                 ok: Boolean(setData.ok),
                 registeredUrl: webhookUrl,
-                secretTokenAttached: Boolean(env.TELEGRAM_WEBHOOK_SECRET),
+                secretTokenAttached: Boolean(cleanSecret),
+                secretTokenLength: cleanSecret.length,
                 telegramSetWebhookResult: setData,
                 currentWebhookInfo: infoData?.result || null,
               },
@@ -818,7 +826,7 @@ export default {
         return new Response(
           JSON.stringify({
             ok: true,
-            service: 'Khmer Move API Worker v2.0',
+            service: 'Khmer Move API Worker v2.1',
             keysConfigured: {
               GEMINI_API_KEY: Boolean(env.GEMINI_API_KEY),
               TELEGRAM_BOT_TOKEN: Boolean(env.TELEGRAM_BOT_TOKEN),

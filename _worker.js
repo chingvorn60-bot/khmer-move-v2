@@ -35,6 +35,18 @@ function sanitizeChatText(rawText) {
     .replace(/\b\d{8,12}\b/g, '[លាក់លេខការពារសុវត្ថិភាព]');
 }
 
+function getStep3And4Keyboard(bookingId, driverDisplay = '') {
+  const cleanId = normalizeBookingId(bookingId);
+  const rows = [];
+  if (driverDisplay) {
+    rows.push([{ text: `✅ Step 3: ទទួលដោយ ${driverDisplay}`, callback_data: 'noop' }]);
+  } else {
+    rows.push([{ text: '🚛 ឡើង Step 3 (ចាត់តាំងឡាន / កំពុងទៅលើក)', callback_data: `step3|${cleanId}` }]);
+  }
+  rows.push([{ text: '🎉 ឡើង Step 4 (ដឹកជញ្ជូនដល់គោលដៅជោគជ័យ)', callback_data: `step4|${cleanId}` }]);
+  return { inline_keyboard: rows };
+}
+
 // ============================================================================
 // DATABASE HELPER (Cloudflare D1 `env.DB`)
 // ============================================================================
@@ -74,7 +86,6 @@ async function ensureD1Tables(db) {
       )`),
     ]);
 
-    // Safe migration for existing tables created with older schema
     const extraCols = [
       "driver_chat_id TEXT DEFAULT ''",
       "customer_name TEXT DEFAULT ''",
@@ -230,7 +241,6 @@ async function updateBookingStatusD1(env, bookingId, status, driverInfo = '', dr
   return false;
 }
 
-// Structured AI OCR check on uploaded KHQR deposit receipt
 async function checkSlipWithGemini(geminiKey, base64Photo, mimeType, expectedDeposit) {
   if (!geminiKey || !base64Photo) return '';
   try {
@@ -278,7 +288,6 @@ async function handleApiPost(request, env, corsHeaders) {
 
     const body = await request.json();
 
-    // Verify Telegram Webhook Secret Token if configured in Cloudflare Environment Variables
     const isTelegramUpdate = Boolean(body && (body.callback_query || body.message));
     const cleanSecret = sanitizeWebhookSecret(env.TELEGRAM_WEBHOOK_SECRET);
     if (isTelegramUpdate && cleanSecret) {
@@ -292,13 +301,21 @@ async function handleApiPost(request, env, corsHeaders) {
     }
 
     // ========================================================================
-    // A. TELEGRAM INLINE BUTTON CALLBACKS (Admin Approve / Driver Accept Step 3 & 4)
+    // A. TELEGRAM INLINE BUTTON CALLBACKS (Step 3, Step 4, Admin Approve)
     // ========================================================================
     if (body && body.callback_query) {
       const cb = body.callback_query;
       const botToken = env.TELEGRAM_BOT_TOKEN;
 
-      // Driver clicks Step 3 (Accept Job) or Step 4 (Completed)
+      if (botToken && cb.data === 'noop') {
+        await fetch(`https://api.telegram.org/bot${botToken}/answerCallbackQuery`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ callback_query_id: cb.id, text: 'រួចរាល់!' }),
+        });
+        return new Response(JSON.stringify({ ok: true }), { status: 200, headers: corsHeaders });
+      }
+
       if (botToken && cb.data && (cb.data.startsWith('step3|') || cb.data.startsWith('step4|'))) {
         const [stepAction, rawId] = cb.data.split('|');
         const bookingId = normalizeBookingId(rawId);
@@ -310,7 +327,6 @@ async function handleApiPost(request, env, corsHeaders) {
 
         const existingBooking = await getBookingRecord(env, bookingId);
 
-        // Prevent another driver from hijacking an already-assigned job
         if (
           stepAction === 'step3' &&
           existingBooking &&
@@ -349,19 +365,15 @@ async function handleApiPost(request, env, corsHeaders) {
           updateBookingStatusD1(env, bookingId, newStatus, driverInfoText, driverPersonalChatId),
         ]);
 
-        // Update group message buttons & notify Admin
         if (cb.message?.chat?.id && cb.message?.message_id) {
           const origText = cb.message.text || '';
           const updatedKeyboard =
             stepAction === 'step3'
-              ? {
-                  inline_keyboard: [
-                    [{ text: `✅ ទទួលដោយ៖ ${driverDisplay}`, callback_data: 'noop' }],
-                    [{ text: '🎉 ដឹកដល់គោលដៅជោគជ័យ (Step 4)', callback_data: `step4|${bookingId}` }],
-                  ],
-                }
+              ? getStep3And4Keyboard(bookingId, driverDisplay)
               : {
-                  inline_keyboard: [[{ text: `🎉 បានបញ្ចប់ការដឹកជញ្ជូន (${driverDisplay})`, callback_data: 'noop' }]],
+                  inline_keyboard: [
+                    [{ text: `🎉 Step 4: បញ្ចប់ដោយ ${driverDisplay}`, callback_data: 'noop' }],
+                  ],
                 };
 
           await fetch(`https://api.telegram.org/bot${botToken}/editMessageText`, {
@@ -377,7 +389,6 @@ async function handleApiPost(request, env, corsHeaders) {
           });
         }
 
-        // AUTO-DM Customer Private Phone & Map Link directly to the accepting driver
         if (stepAction === 'step3' && driverPersonalChatId && existingBooking) {
           const dmLines = [
             `✅ អ្នកបានទទួលការងារ #${bookingId} ដោយជោគជ័យ!`,
@@ -404,7 +415,6 @@ async function handleApiPost(request, env, corsHeaders) {
           });
         }
 
-        // Notify Admin Channel
         if (env.TELEGRAM_CHAT_ID) {
           await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
             method: 'POST',
@@ -419,7 +429,6 @@ async function handleApiPost(request, env, corsHeaders) {
         return new Response(JSON.stringify({ ok: true }), { status: 200, headers: corsHeaders });
       }
 
-      // Admin clicks Approve Deposit (Step 2 -> Verified & Dispatch to Driver Group)
       if (botToken && cb.data && cb.data.startsWith('approve|')) {
         const bookingId = normalizeBookingId(cb.data.split('|')[1] || '');
         await Promise.all([
@@ -444,7 +453,7 @@ async function handleApiPost(request, env, corsHeaders) {
               chat_id: cb.message.chat.id,
               message_id: cb.message.message_id,
               caption: origCaption.replace('(PENDING)', '(VERIFIED ✅)'),
-              reply_markup: { inline_keyboard: [] },
+              reply_markup: getStep3And4Keyboard(bookingId),
             }),
           });
         }
@@ -467,14 +476,7 @@ async function handleApiPost(request, env, corsHeaders) {
                 chat_id: driverChatId,
                 text: dispatchText,
                 disable_web_page_preview: true,
-                reply_markup: {
-                  inline_keyboard: [
-                    [
-                      { text: '🚛 ទទួលការងារ / កំពុងទៅលើក (Step 3)', callback_data: `step3|${bookingId}` },
-                      { text: '🎉 ដឹកដល់គោលដៅជោគជ័យ (Step 4)', callback_data: `step4|${bookingId}` },
-                    ],
-                  ],
-                },
+                reply_markup: getStep3And4Keyboard(bookingId),
               }),
             });
           }
@@ -484,7 +486,7 @@ async function handleApiPost(request, env, corsHeaders) {
     }
 
     // ========================================================================
-    // B. HANDLE TELEGRAM INCOMING MESSAGE (Driver/Admin replies to [CHAT #KM-...])
+    // B. HANDLE TELEGRAM INCOMING MESSAGE
     // ========================================================================
     if (body && body.message && body.message.text && !body.message.from?.is_bot) {
       const replyText = body.message.reply_to_message?.text || body.message.reply_to_message?.caption || '';
@@ -516,8 +518,6 @@ async function handleApiPost(request, env, corsHeaders) {
       const savedMsg = await saveChatMessage(env, bookingId, 'customer', rawMessage);
       const botToken = env.TELEGRAM_BOT_TOKEN;
       const savedBooking = await getBookingRecord(env, bookingId);
-
-      // Route privately to the assigned driver if claimed; otherwise send to Admin (never public group)
       const targetChatId = savedBooking?.driver_chat_id || env.TELEGRAM_CHAT_ID;
 
       if (botToken && targetChatId) {
@@ -550,18 +550,26 @@ async function handleApiPost(request, env, corsHeaders) {
 
       const text = body.text || '';
       const idMatch = text.match(/#(KM-[A-Z0-9]+)/i);
-      if (idMatch) {
-        await saveBookingRecord(env, idMatch[1], text, body.driverDispatchText || '', body.orderDetails || null);
+      const cleanBookingId = idMatch ? normalizeBookingId(idMatch[1]) : '';
+      if (cleanBookingId) {
+        await saveBookingRecord(env, cleanBookingId, text, body.driverDispatchText || '', body.orderDetails || null);
+      }
+
+      const payload = {
+        chat_id: chatId,
+        text,
+        disable_web_page_preview: true,
+      };
+      if (body.replyMarkup) {
+        payload.reply_markup = body.replyMarkup;
+      } else if (cleanBookingId) {
+        payload.reply_markup = getStep3And4Keyboard(cleanBookingId);
       }
 
       const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          chat_id: chatId,
-          text,
-          disable_web_page_preview: true,
-        }),
+        body: JSON.stringify(payload),
       });
       const tgData = await tgRes.json();
       return new Response(JSON.stringify(tgData), { status: tgRes.ok ? 200 : 502, headers: corsHeaders });
@@ -725,7 +733,6 @@ export default {
         return new Response(null, { status: 204, headers: corsHeaders });
       }
       if (request.method === 'GET') {
-        // One-click Webhook Registration Route (registers URL + sanitized secret_token safely on server)
         if (url.searchParams.get('setup_webhook') === '1') {
           const botToken = env.TELEGRAM_BOT_TOKEN;
           if (!botToken) {

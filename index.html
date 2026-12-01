@@ -184,7 +184,7 @@
                             <span class="px-2 py-0.5 rounded-md bg-brand-500 text-white text-[10px] font-extrabold uppercase">AI Smart</span>
                         </div>
 
-                        <label for="ai-photo-input" class="mt-2 flex flex-col items-center justify-center border-2 border-dashed border-slate-600 hover:border-brand-400 bg-navy-950/50 rounded-2xl p-3.5 cursor-pointer transition-colors">
+                        <label id="ai-upload-label" for="ai-photo-input" class="mt-2 flex flex-col items-center justify-center border-2 border-dashed border-slate-600 hover:border-brand-400 bg-navy-950/50 rounded-2xl p-3.5 cursor-pointer transition-colors">
                             <input type="file" id="ai-photo-input" accept="image/*" class="hidden" onchange="handleAiPhotoUpload(event)">
                             <div id="ai-upload-placeholder" class="text-center">
                                 <i class="fa-solid fa-camera text-xl text-brand-400 mb-1"></i>
@@ -193,8 +193,10 @@
                             <div id="ai-preview-wrapper" class="hidden w-full flex items-center gap-3">
                                 <img id="ai-photo-preview" src="" alt="Cargo preview" class="w-16 h-16 rounded-xl object-cover border border-slate-600 shrink-0">
                                 <div class="flex-1 min-w-0 text-left">
-                                    <div id="ai-status-text" class="text-xs font-bold text-amber-300" data-i18n="ai_analyzing">កំពុងវិភាគរូបភាព...</div>
-                                    <div id="ai-detected-items" class="text-[11px] text-slate-300 truncate mt-0.5"></div>
+                                    <div id="ai-status-text" class="text-xs font-bold text-amber-300 flex items-center gap-1.5" data-i18n="ai_analyzing">
+                                        <i class="fa-solid fa-spinner fa-spin"></i> <span>កំពុងវិភាគរូបភាព...</span>
+                                    </div>
+                                    <div id="ai-detected-items" class="text-[11px] text-slate-300 line-clamp-2 mt-0.5"></div>
                                 </div>
                             </div>
                         </label>
@@ -860,7 +862,15 @@
                     <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
                         <div>
                             <div class="text-xs text-slate-500 font-bold" data-i18n="trk_order_id_lbl">លេខកូដកក់ (Booking ID)៖</div>
-                            <div id="trk-display-id" class="text-lg font-extrabold text-brand-600">#KM-268819</div>
+                            <div class="flex items-center gap-2 mt-0.5">
+                                <div id="trk-display-id" class="text-lg font-extrabold text-brand-600">#KM-268819</div>
+                                <button type="button" id="trk-copy-id-btn" onclick="copyTrackerBookingId()" class="px-2 py-0.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-navy-900 text-[11px] font-bold cursor-pointer transition-colors" title="Copy Booking ID">
+                                    <i class="fa-regular fa-copy"></i> Copy
+                                </button>
+                                <button type="button" id="trk-refresh-btn" onclick="lookupOrderStatus(true)" class="px-2 py-0.5 rounded-lg bg-sky-100 hover:bg-sky-200 text-sky-800 text-[11px] font-bold cursor-pointer transition-colors" title="Refresh Status">
+                                    <i class="fa-solid fa-rotate"></i> Refresh
+                                </button>
+                            </div>
                         </div>
                         <div>
                             <div class="text-xs text-slate-500 font-bold" data-i18n="trk_route_lbl">ទិសដៅ & ឡាន៖</div>
@@ -900,12 +910,76 @@
                         </div>
                         <div id="trk-step-4-card" class="p-4 rounded-2xl border border-slate-200 bg-slate-50 opacity-70">
                             <div class="flex items-center justify-between mb-1.5">
-                                <span class="w-6 h-6 rounded-full bg-slate-300 text-white text-xs font-extrabold flex items-center justify-center">4</span>
-                                <span class="text-[10px] font-extrabold text-slate-500 uppercase">Step 4</span>
+                                <span id="trk-step-4-icon" class="w-6 h-6 rounded-full bg-slate-300 text-white text-xs font-extrabold flex items-center justify-center">4</span>
+                                <span id="trk-step-4-tag" class="text-[10px] font-extrabold text-slate-500 uppercase">Step 4</span>
                             </div>
-                            <div class="font-extrabold text-xs sm:text-sm text-navy-900" data-i18n="trk_s4_title">ដឹកដល់គោលដៅជោគជ័យ</div>
-                            <p class="text-[11px] text-slate-600 mt-0.5" data-i18n="trk_s4_desc">បង់ប្រាក់នៅសល់ 85% ជូនតៃកុងឡាន</p>
+                            <div class="font-extrabold text-xs sm:text-sm text-navy-900" data-i18n="trk_s4_title">ដឹកជញ្ជូនដល់គោលដៅជោគជ័យ</div>
+                            <p id="trk-s4-desc" class="text-[11px] text-slate-600 mt-0.5" data-i18n="trk_s4_desc">បង់ប្រាក់នៅសល់ 85% ជូនតៃកុងឡាន</p>
                         </div>
+                    </div>
+
+                    <!-- ==================== KHMER MOVE LIVE RELAY CHAT (CUSTOMER <-> DRIVER) ==================== -->
+                    <div id="km-chat-box" class="mt-6 bg-white border border-slate-200 rounded-2xl shadow-lg overflow-hidden">
+                        <div class="bg-navy-900 text-white px-4 py-3.5 flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <div class="w-9 h-9 rounded-full bg-brand-500 flex items-center justify-center text-white text-base shrink-0 shadow">
+                                    <i class="fa-solid fa-comments"></i>
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="font-extrabold text-xs sm:text-sm flex items-center gap-1.5">
+                                        <span>ជជែកជាមួយអ្នកដឹកជញ្ជូន</span>
+                                        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                                    </div>
+                                    <div class="text-[11px] text-slate-400 truncate">
+                                        លេខកូដកក់៖ <span id="km-chat-booking-label" class="text-brand-400 font-extrabold">#KM-268819</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] sm:text-[11px] font-bold shrink-0">
+                                🛡️ ការពារភាពឯកជន
+                            </span>
+                        </div>
+
+                        <div class="bg-amber-50 border-b border-amber-200/80 px-4 py-2 text-[11px] text-amber-900 flex items-center gap-2">
+                            <i class="fa-solid fa-shield-halved text-brand-500 shrink-0"></i>
+                            <span>ដើម្បីសុវត្ថិភាព ប្រព័ន្ធនឹងលាក់លេខទូរសព្ទដោយស្វ័យប្រវត្តិ។ ទំនាក់ទំនងណាត់ទីតាំងផ្ទាល់នៅទីនេះបានយ៉ាងរហ័ស។</span>
+                        </div>
+
+                        <div id="km-chat-messages" class="h-64 sm:h-72 overflow-y-auto p-4 bg-slate-50 flex flex-col gap-3">
+                            <div class="text-center text-slate-400 text-xs my-auto">
+                                ចាប់ផ្តើមផ្ញើសារដើម្បីណាត់ទីតាំង ឬសួរព័ត៌មានអ្នកដឹកជញ្ជូន...
+                            </div>
+                        </div>
+
+                        <div class="px-3.5 py-2 bg-white border-t border-slate-100 flex gap-1.5 overflow-x-auto no-scrollbar">
+                            <button type="button" onclick="sendQuickChat('ខ្ញុំនៅចាំទីតាំងលើកអ៊ីវ៉ាន់រួចរាល់ហើយ')" class="px-3 py-1 rounded-full bg-slate-100 hover:bg-brand-50 hover:text-brand-600 border border-slate-200 text-slate-700 text-[11px] font-bold shrink-0 cursor-pointer transition-colors">
+                                📍 នៅទីតាំងរួចរាល់
+                            </button>
+                            <button type="button" onclick="sendQuickChat('តើឡានជិតមកដល់ឬនៅបង?')" class="px-3 py-1 rounded-full bg-slate-100 hover:bg-brand-50 hover:text-brand-600 border border-slate-200 text-slate-700 text-[11px] font-bold shrink-0 cursor-pointer transition-colors">
+                                🕒 ឡានជិតដល់ឬនៅ?
+                            </button>
+                            <button type="button" onclick="sendQuickChat('អ៊ីវ៉ាន់រៀបចំរួចរាល់អស់ហើយ អាចចូលលើកបាន')" class="px-3 py-1 rounded-full bg-slate-100 hover:bg-brand-50 hover:text-brand-600 border border-slate-200 text-slate-700 text-[11px] font-bold shrink-0 cursor-pointer transition-colors">
+                                📦 អ៊ីវ៉ាន់រួចរាល់ហើយ
+                            </button>
+                        </div>
+
+                        <form id="km-chat-form" onsubmit="handleChatSubmit(event)" class="flex gap-2 p-3 bg-white border-t border-slate-200">
+                            <input
+                                id="km-chat-input"
+                                type="text"
+                                placeholder="សរសេរសារទៅកាន់អ្នកដឹកជញ្ជូន..."
+                                autocomplete="off"
+                                class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2 text-xs sm:text-sm text-navy-900 focus:border-brand-500 outline-none"
+                            />
+                            <button
+                                id="km-chat-send-btn"
+                                type="submit"
+                                class="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-extrabold text-xs sm:text-sm flex items-center gap-1.5 shadow transition-colors shrink-0 cursor-pointer"
+                            >
+                                <span>ផ្ញើ</span>
+                                <i class="fa-solid fa-paper-plane text-xs"></i>
+                            </button>
+                        </form>
                     </div>
                 </div>
             </div>
@@ -1388,7 +1462,7 @@
                 trk_s2_title: "ផ្ទៀងផ្ទាត់ប្រាក់កក់ 15%",
                 trk_s2_desc: "បានទទួលប្រាក់កក់ KHQR និងចាក់សោរម៉ោងឡាន",
                 trk_s3_title: "ចាត់តាំងតៃកុងឡាន",
-                trk_s4_title: "ដឹកដល់គោលដៅជោគជ័យ",
+                trk_s4_title: "ដឹកជញ្ជូនដល់គោលដៅជោគជ័យ",
                 trk_s4_desc: "បង់ប្រាក់នៅសល់ 85% ជូនតៃកុងឡាន",
                 how_tag: "ងាយស្រួល និងមានទំនុកចិត្ត",
                 how_title: "របៀបកក់សេវាកម្ម Khmer Move ត្រឹម ៣ ជំហាន",
@@ -2145,22 +2219,40 @@
             }
         }
 
+        let isAiScanning = false;
         async function handleAiPhotoUpload(event) {
-            const file = event.target.files?.[0];
-            if (!file) return;
+            const inputEl = event.target;
+            const file = inputEl.files?.[0];
+            if (!file || isAiScanning) return;
+
+            isAiScanning = true;
+            inputEl.disabled = true;
+            const uploadLabel = document.getElementById('ai-upload-label');
+            if (uploadLabel) {
+                uploadLabel.classList.add('opacity-60', 'pointer-events-none');
+            }
 
             const dict = translations[currentLang] || translations.km;
+            const statusEl = document.getElementById('ai-status-text');
+            const itemsEl = document.getElementById('ai-detected-items');
+            const resultCard = document.getElementById('ai-result-card');
+
             document.getElementById('ai-upload-placeholder').classList.add('hidden');
             document.getElementById('ai-preview-wrapper').classList.remove('hidden');
-            document.getElementById('ai-result-card').classList.add('hidden');
-            document.getElementById('ai-status-text').textContent = dict.ai_analyzing;
-            document.getElementById('ai-detected-items').textContent = file.name;
+            resultCard.classList.add('hidden');
+            statusEl.className = 'text-xs font-bold text-amber-300 flex items-center gap-1.5';
+            statusEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>${dict.ai_analyzing}</span>`;
+            itemsEl.textContent = file.name;
 
             try {
+                if (!file.type.startsWith('image/')) {
+                    throw new Error('សូមជ្រើសរើសឯកសារជារូបភាពប៉ុណ្ណោះ');
+                }
                 const compressed = await compressImageToBase64(file, 1024, 0.8);
                 document.getElementById('ai-photo-preview').src = compressed.dataUrl;
 
-                const prompt = `Analyze this image of household items, boxes, or commercial cargo for a moving truck service in Cambodia. Respond strictly in JSON with keys: "truckSize" (one of "1.25T", "2.5T", "3.5T", or "5T"), "helpers" (integer 1 to 6), "itemsSummary" (short list of detected items in ${currentLang === 'km' ? 'Khmer' : currentLang === 'zh' ? 'Chinese' : 'English'}), and "reason" (one short sentence explaining why this truck size fits in ${currentLang === 'km' ? 'Khmer' : currentLang === 'zh' ? 'Chinese' : 'English'}).`;
+                const langName = currentLang === 'km' ? 'Khmer' : currentLang === 'zh' ? 'Chinese' : 'English';
+                const prompt = `Look carefully at the actual items in this photo and recommend the best moving truck size in Cambodia ("1.25T", "2.5T", "3.5T", or "5T"). Respond strictly in JSON with keys: "truckSize" (one of "1.25T", "2.5T", "3.5T", "5T"), "helpers" (integer 1 to 6), "itemsSummary" (specific list of items visible in this exact photo in ${langName}), and "reason" (one concise sentence in ${langName} explaining why this truck fits these exact items).`;
 
                 if (!CONFIG.API_PROXY_URL) throw new Error('Proxy URL not configured');
                 const res = await fetch(CONFIG.API_PROXY_URL, {
@@ -2173,23 +2265,36 @@
                         base64Data: compressed.base64
                     })
                 });
-                if (!res.ok) throw new Error('Proxy error');
                 const parsed = await res.json();
+                if (!res.ok || parsed.ok === false || parsed.error) {
+                    throw new Error(parsed.error || `Server error (${res.status})`);
+                }
                 showAiAnalysisResult(parsed.truckSize, parseInt(parsed.helpers, 10) || 2, parsed.itemsSummary, parsed.reason);
             } catch (err) {
-                const fallbackSummary = currentLang === 'km' ? 'គ្រែ / ទូ / កេសឥវ៉ាន់ប្រហែល ១០–១៥ កេស' : currentLang === 'zh' ? '床具、柜子及约 10–15 个搬家纸箱' : 'Bed/Cabinet & ~10–15 Moving Boxes';
-                const fallbackReason = currentLang === 'km' ? 'សមស្របបំផុតជាមួយឡាន 1.25 តោន (Porter/Bongo) និងកម្មករ ២ នាក់ ដើម្បីដឹកតែ ១ ជើងអស់។' : currentLang === 'zh' ? '推荐使用 1.25 吨中型货车及 2 名搬运工，一趟即可安全装完。' : 'Best suited for a 1.25T Porter/Bongo truck with 2 helpers to finish in 1 clean trip.';
-                showAiAnalysisResult('1.25T', 2, fallbackSummary, fallbackReason);
+                const errDetail = err?.message || 'API Error';
+                resultCard.classList.add('hidden');
+                statusEl.className = 'text-xs font-bold text-rose-400 flex items-center gap-1.5';
+                statusEl.innerHTML = '<i class="fa-solid fa-triangle-exclamation"></i> <span>AI មិនអាចវិភាគរូបភាពបានពេលនេះ</span>';
+                itemsEl.textContent = errDetail;
+            } finally {
+                isAiScanning = false;
+                inputEl.disabled = false;
+                inputEl.value = '';
+                if (uploadLabel) {
+                    uploadLabel.classList.remove('opacity-60', 'pointer-events-none');
+                }
             }
         }
 
         function showAiAnalysisResult(truckSize, helpers, itemsSummary, reason) {
             aiRecommendedTruck = ['1.25T', '2.5T', '3.5T', '5T'].includes(truckSize) ? truckSize : '1.25T';
             aiRecommendedHelpers = Math.min(6, Math.max(0, helpers));
-            document.getElementById('ai-status-text').textContent = '✓ AI Analysis Complete';
-            document.getElementById('ai-detected-items').textContent = itemsSummary;
+            const statusEl = document.getElementById('ai-status-text');
+            statusEl.className = 'text-xs font-bold text-emerald-400 flex items-center gap-1.5';
+            statusEl.innerHTML = '<i class="fa-solid fa-circle-check"></i> <span>ស្កេនរូបភាពរួចរាល់ (AI Complete)</span>';
+            document.getElementById('ai-detected-items').textContent = itemsSummary || 'បានវិភាគសម្ភារៈរួចរាល់';
             document.getElementById('ai-rec-summary').textContent = `${aiRecommendedTruck} Truck + ${aiRecommendedHelpers} Helper(s)`;
-            document.getElementById('ai-rec-reason').textContent = reason;
+            document.getElementById('ai-rec-reason').textContent = reason || '';
             document.getElementById('ai-result-card').classList.remove('hidden');
         }
 
@@ -2832,70 +2937,136 @@
             }
         }
 
-        function setTrackerVisualState(state) {
-            const s2Card = document.getElementById('trk-step-2-card');
-            const s2Icon = document.getElementById('trk-step-2-icon');
-            const s2Tag = document.getElementById('trk-step-2-tag');
-            const s3Card = document.getElementById('trk-step-3-card');
-            const s3Icon = document.getElementById('trk-step-3-icon');
-            const s3Tag = document.getElementById('trk-step-3-tag');
-
-            if (state === 'verified') {
-                s2Card.className = 'p-4 rounded-2xl border-2 border-emerald-500 bg-emerald-50/60';
-                s2Icon.className = 'w-6 h-6 rounded-full bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center';
-                s2Icon.textContent = '✓';
-                s2Tag.className = 'text-[10px] font-extrabold text-emerald-700 uppercase';
-                s2Tag.textContent = 'Verified';
-
-                s3Card.className = 'p-4 rounded-2xl border-2 border-brand-500 bg-brand-50/70 opacity-100';
-                s3Icon.className = 'w-6 h-6 rounded-full bg-brand-500 text-white text-xs font-extrabold flex items-center justify-center animate-pulse';
-                s3Tag.className = 'text-[10px] font-extrabold text-brand-700 uppercase';
-                s3Tag.textContent = 'Active';
-            } else {
-                s2Card.className = 'p-4 rounded-2xl border-2 border-amber-400 bg-amber-50/70';
-                s2Icon.className = 'w-6 h-6 rounded-full bg-amber-500 text-white text-xs font-extrabold flex items-center justify-center animate-pulse';
-                s2Icon.textContent = '⏳';
-                s2Tag.className = 'text-[10px] font-extrabold text-amber-800 uppercase';
-                s2Tag.textContent = 'Pending Check';
-
-                s3Card.className = 'p-4 rounded-2xl border border-slate-200 bg-slate-50 opacity-75';
-                s3Icon.className = 'w-6 h-6 rounded-full bg-slate-300 text-white text-xs font-extrabold flex items-center justify-center';
-                s3Tag.className = 'text-[10px] font-extrabold text-slate-500 uppercase';
-                s3Tag.textContent = 'Waiting';
+        function copyTrackerBookingId() {
+            const idText = (document.getElementById('trk-display-id')?.textContent || '').split(' ')[0].trim();
+            if (!idText || idText === 'N/A') return;
+            copyToClipboardFallback(idText);
+            const btn = document.getElementById('trk-copy-id-btn');
+            if (btn) {
+                const orig = btn.innerHTML;
+                btn.innerHTML = '<i class="fa-solid fa-check text-emerald-600"></i> Copied';
+                setTimeout(() => { btn.innerHTML = orig; }, 1600);
             }
         }
 
-        function lookupOrderStatus() {
+        function setTrackerVisualState(statusRaw) {
+            const s = String(statusRaw || 'pending').toLowerCase();
+            // Map status to Step 1..4
+            let stepNum = 2; // Step 1 is always completed upon booking; Step 2 is active pending verification
+            if (s === 'completed' || s === 'delivered' || s === 'done') stepNum = 4;
+            else if (s === 'driver_assigned' || s === 'accepted' || s === 'picked_up') stepNum = 3;
+            else if (s === 'verified' || s === 'approved') stepNum = 3; // Deposit verified -> Step 3 active
+
+            const stepsCfg = [
+                { num: 1, card: 'trk-step-1-card', icon: 'trk-step-1-icon', tag: null, doneLabel: 'Done', activeLabel: 'Active' },
+                { num: 2, card: 'trk-step-2-card', icon: 'trk-step-2-icon', tag: 'trk-step-2-tag', doneLabel: 'Verified', activeLabel: 'Pending Check' },
+                { num: 3, card: 'trk-step-3-card', icon: 'trk-step-3-icon', tag: 'trk-step-3-tag', doneLabel: 'Assigned', activeLabel: 'Active' },
+                { num: 4, card: 'trk-step-4-card', icon: 'trk-step-4-icon', tag: 'trk-step-4-tag', doneLabel: 'Completed', activeLabel: 'In Transit' }
+            ];
+
+            stepsCfg.forEach((st) => {
+                const cardEl = document.getElementById(st.card);
+                const iconEl = document.getElementById(st.icon);
+                const tagEl = st.tag ? document.getElementById(st.tag) : null;
+                if (!cardEl || !iconEl) return;
+
+                const isCompletedStep = st.num < stepNum || (st.num === 4 && stepNum === 4);
+                const isCurrentStep = st.num === stepNum && !(st.num === 4 && stepNum === 4);
+
+                if (isCompletedStep) {
+                    cardEl.className = 'p-4 rounded-2xl border-2 border-emerald-500 bg-emerald-50/70 opacity-100 transition-all';
+                    iconEl.className = 'w-6 h-6 rounded-full bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center';
+                    iconEl.textContent = '✓';
+                    if (tagEl) {
+                        tagEl.className = 'text-[10px] font-extrabold text-emerald-700 uppercase';
+                        tagEl.textContent = st.doneLabel;
+                    }
+                } else if (isCurrentStep) {
+                    const isPendingDeposit = st.num === 2;
+                    cardEl.className = isPendingDeposit
+                        ? 'p-4 rounded-2xl border-2 border-amber-400 bg-amber-50/80 opacity-100 transition-all shadow-sm'
+                        : 'p-4 rounded-2xl border-2 border-brand-500 bg-brand-50/80 opacity-100 transition-all shadow-sm';
+                    iconEl.className = isPendingDeposit
+                        ? 'w-6 h-6 rounded-full bg-amber-500 text-white text-xs font-extrabold flex items-center justify-center animate-pulse'
+                        : 'w-6 h-6 rounded-full bg-brand-500 text-white text-xs font-extrabold flex items-center justify-center animate-pulse';
+                    iconEl.textContent = isPendingDeposit ? '⏳' : String(st.num);
+                    if (tagEl) {
+                        tagEl.className = isPendingDeposit
+                            ? 'text-[10px] font-extrabold text-amber-800 uppercase'
+                            : 'text-[10px] font-extrabold text-brand-700 uppercase';
+                        tagEl.textContent = st.activeLabel;
+                    }
+                } else {
+                    cardEl.className = 'p-4 rounded-2xl border border-slate-200 bg-slate-50 opacity-65 transition-all';
+                    iconEl.className = 'w-6 h-6 rounded-full bg-slate-300 text-white text-xs font-extrabold flex items-center justify-center';
+                    iconEl.textContent = String(st.num);
+                    if (tagEl) {
+                        tagEl.className = 'text-[10px] font-extrabold text-slate-500 uppercase';
+                        tagEl.textContent = `Step ${st.num}`;
+                    }
+                }
+            });
+        }
+
+        function lookupOrderStatus(manualRefresh = false) {
+            const refreshBtn = document.getElementById('trk-refresh-btn');
+            if (manualRefresh && refreshBtn) {
+                refreshBtn.innerHTML = '<i class="fa-solid fa-rotate fa-spin"></i> Checking...';
+                setTimeout(() => {
+                    if (refreshBtn) refreshBtn.innerHTML = '<i class="fa-solid fa-rotate"></i> Refresh';
+                }, 900);
+            }
+
             const rawCode = document.getElementById('tracker-code-input').value.trim().toUpperCase();
             const normalizedCode = rawCode.startsWith('#') ? rawCode : `#${rawCode}`;
+            if (normalizedCode && normalizedCode !== '#') {
+                openOrderChat(normalizedCode);
+            }
             let orders = [];
             try { orders = JSON.parse(localStorage.getItem('khmer_move_orders') || '[]'); } catch (e) {}
             const found = orders.find(o => o.id.toUpperCase() === normalizedCode);
 
             if (found) {
-                const isVerified = found.status === 'verified';
-                setTrackerVisualState(isVerified ? 'verified' : 'pending');
+                const status = found.status || 'pending_deposit';
+                const isVerified = ['verified', 'driver_assigned', 'completed'].includes(status);
+                setTrackerVisualState(status);
+
                 document.getElementById('trk-display-id').textContent = found.id;
                 document.getElementById('trk-display-route').textContent = `${found.pickup} → ${found.dropoff} (${found.truckCode})`;
                 document.getElementById('trk-display-money').textContent = isVerified
                     ? `$${found.deposit15.toFixed(2)} Paid ✅ / $${found.balance85.toFixed(2)} Balance`
                     : `$${found.deposit15.toFixed(2)} Deposit / $${found.balance85.toFixed(2)} Balance`;
+
                 document.getElementById('trk-s2-desc').textContent = isVerified
                     ? '✅ Admin បានផ្ទៀងផ្ទាត់ប្រាក់កក់ KHQR 15% និងចាក់សោរម៉ោងឡានរួចរាល់'
-                    : (found.status === 'slip_submitted'
+                    : (status === 'slip_submitted'
                         ? '⏳ បានទទួលរូបវិក្កយបត្រ — កំពុងរង់ចាំ Admin ផ្ទៀងផ្ទាត់ទឹកប្រាក់ក្នុងគណនី'
                         : '⏳ កំពុងរង់ចាំការបង់ប្រាក់កក់ 15% តាម KHQR និង Upload វិក្កយបត្រ');
-                document.getElementById('trk-s3-desc').textContent = isVerified
-                    ? '✅ បានអនុម័តការងារ! ក្រុមការងារកំពុងបញ្ជូនព័ត៌មានតៃកុងឡានជូនអ្នកតាម Telegram / ទូរស័ព្ទ'
-                    : 'ក្រុមការងារនឹងផ្តល់លេខទូរស័ព្ទ និងស្លាកលេខតៃកុងជូនភ្លាមៗក្រោយផ្ទៀងផ្ទាត់ប្រាក់កក់រួច';
 
-                if (!isVerified && CONFIG.API_PROXY_URL) {
+                if (status === 'completed') {
+                    document.getElementById('trk-s3-desc').textContent = found.driverInfo || '✅ តៃកុងបានទទួល និងលើកសម្ភារៈរួចរាល់';
+                    document.getElementById('trk-s4-desc').textContent = '🎉 អីវ៉ាន់ត្រូវបានដឹកដល់គោលដៅជោគជ័យ! អរគុណសម្រាប់ការប្រើប្រាស់ Khmer Move';
+                } else if (status === 'driver_assigned') {
+                    document.getElementById('trk-s3-desc').textContent = found.driverInfo || '🚛 តៃកុងទទួលការងាររួចរាល់ និងកំពុងធ្វើដំណើរទៅលើកអីវ៉ាន់';
+                    document.getElementById('trk-s4-desc').textContent = 'បង់ប្រាក់នៅសល់ 85% ជូនតៃកុងឡានពេលដល់គោលដៅ';
+                } else if (status === 'verified') {
+                    document.getElementById('trk-s3-desc').textContent = found.driverInfo || '✅ បានអនុម័តការងារ! ក្រុមការងារកំពុងបញ្ជូនព័ត៌មានតៃកុងឡានជូនអ្នកតាម Telegram / ទូរស័ព្ទ';
+                    document.getElementById('trk-s4-desc').textContent = 'បង់ប្រាក់នៅសល់ 85% ជូនតៃកុងឡានពេលដល់គោលដៅ';
+                } else {
+                    document.getElementById('trk-s3-desc').textContent = 'ក្រុមការងារនឹងផ្តល់លេខទូរស័ព្ទ និងស្លាកលេខតៃកុងជូនភ្លាមៗក្រោយផ្ទៀងផ្ទាត់ប្រាក់កក់រួច';
+                    document.getElementById('trk-s4-desc').textContent = 'បង់ប្រាក់នៅសល់ 85% ជូនតៃកុងឡានពេលដល់គោលដៅ';
+                }
+
+                if (status !== 'completed' && CONFIG.API_PROXY_URL) {
                     fetch(`${CONFIG.API_PROXY_URL}?check=${encodeURIComponent(found.id)}`)
                         .then(r => r.json())
                         .then(d => {
-                            if (d && d.verified) {
+                            if (d && d.ok && d.status && d.status !== status && d.status !== 'pending_deposit') {
+                                updateOrderStatusInStorage(found.id, d.status, d.driverInfo || '');
+                                lookupOrderStatus(false);
+                            } else if (d && d.verified && !isVerified) {
                                 updateOrderStatusInStorage(found.id, 'verified', d.driverInfo || '');
-                                lookupOrderStatus();
+                                lookupOrderStatus(false);
                             }
                         })
                         .catch(() => {});
@@ -2907,6 +3078,7 @@
                 document.getElementById('trk-display-money').textContent = '$5.40 Paid / $30.60 Balance';
                 document.getElementById('trk-s2-desc').textContent = 'បានទទួលប្រាក់កក់ KHQR និងចាក់សោរម៉ោងឡាន';
                 document.getElementById('trk-s3-desc').textContent = 'តៃកុង៖ បង សុខា (PP 2B-8899 · 012 888 999)';
+                document.getElementById('trk-s4-desc').textContent = 'បង់ប្រាក់នៅសល់ 85% ជូនតៃកុងឡាន';
             } else {
                 setTrackerVisualState('pending');
                 document.getElementById('trk-display-id').textContent = normalizedCode || 'N/A';
@@ -2914,6 +3086,7 @@
                 document.getElementById('trk-display-money').textContent = 'សូមរង់ចាំបន្តិច...';
                 document.getElementById('trk-s2-desc').textContent = 'កំពុងផ្ទៀងផ្ទាត់លេខកូដកក់ជាមួយប្រព័ន្ធមេ...';
                 document.getElementById('trk-s3-desc').textContent = 'ក្រុមការងារនឹងពិនិត្យ និងផ្តល់ព័ត៌មានតៃកុងជូនភ្លាមៗ';
+                document.getElementById('trk-s4-desc').textContent = 'បង់ប្រាក់នៅសល់ 85% ជូនតៃកុងឡាន';
 
                 if (normalizedCode && normalizedCode.startsWith('#KM-') && CONFIG.API_PROXY_URL) {
                     fetch(`${CONFIG.API_PROXY_URL}?check=${encodeURIComponent(normalizedCode)}`)
@@ -2921,13 +3094,17 @@
                         .then(d => {
                             if (d && d.order) {
                                 saveOrderRecord(d.order);
-                                lookupOrderStatus();
+                                lookupOrderStatus(false);
                             } else if (d && d.verified) {
-                                setTrackerVisualState('verified');
+                                const remoteStatus = d.status || 'verified';
+                                setTrackerVisualState(remoteStatus);
                                 document.getElementById('trk-display-route').textContent = 'ការកក់ត្រូវបានបញ្ជាក់ជោគជ័យ';
                                 document.getElementById('trk-display-money').textContent = '15% Deposit Paid ✅';
                                 document.getElementById('trk-s2-desc').textContent = '✅ Admin បានផ្ទៀងផ្ទាត់ប្រាក់កក់ KHQR 15% រួចរាល់';
                                 document.getElementById('trk-s3-desc').textContent = d.driverInfo || '✅ បានអនុម័តការងារ! ក្រុមការងារកំពុងបញ្ជូនព័ត៌មានតៃកុងឡានជូនអ្នក';
+                                if (remoteStatus === 'completed') {
+                                    document.getElementById('trk-s4-desc').textContent = '🎉 អីវ៉ាន់ត្រូវបានដឹកដល់គោលដៅជោគជ័យ!';
+                                }
                             } else {
                                 document.getElementById('trk-display-route').textContent = 'រកមិនឃើញលេខកូដនេះក្នុងប្រព័ន្ធទេ';
                                 document.getElementById('trk-display-money').textContent = 'សូមឆាតសួរ Admin (@ChingToEz)';
@@ -3076,9 +3253,132 @@
             initPhnomPenhMap();
             calculateEstimate();
             renderRecentOrdersPills();
+            lookupOrderStatus();
             setLanguage('km');
             switchTab('tab-book');
         });
+
+        // ==================== KHMER MOVE LIVE RELAY CHAT LOGIC ====================
+        let activeChatBookingId = '';
+        let chatPollTimer = null;
+
+        function escapeChatHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function formatChatTime(isoString) {
+            if (!isoString) return '';
+            try {
+                const d = new Date(isoString);
+                return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            } catch (e) {
+                return '';
+            }
+        }
+
+        function openOrderChat(bookingId) {
+            const cleanId = String(bookingId || '').replace(/^#/, '').trim().toUpperCase();
+            if (!cleanId) return;
+
+            activeChatBookingId = cleanId;
+            const label = document.getElementById('km-chat-booking-label');
+            if (label) label.textContent = '#' + cleanId;
+
+            fetchOrderChatMessages();
+
+            if (chatPollTimer) clearInterval(chatPollTimer);
+            chatPollTimer = setInterval(fetchOrderChatMessages, 4000);
+        }
+
+        async function fetchOrderChatMessages() {
+            if (!activeChatBookingId || !CONFIG.API_PROXY_URL) return;
+            try {
+                const res = await fetch(`${CONFIG.API_PROXY_URL}?chat=${encodeURIComponent(activeChatBookingId)}`);
+                const data = await res.json();
+                if (data && data.ok && Array.isArray(data.messages)) {
+                    renderChatMessages(data.messages);
+                }
+            } catch (e) {}
+        }
+
+        function renderChatMessages(messages) {
+            const container = document.getElementById('km-chat-messages');
+            if (!container) return;
+
+            if (!messages.length) {
+                container.innerHTML = `
+                    <div class="text-center text-slate-400 text-xs my-auto">
+                        ចាប់ផ្តើមផ្ញើសារដើម្បីណាត់ទីតាំង ឬសួរព័ត៌មានអ្នកដឹកជញ្ជូន...
+                    </div>`;
+                return;
+            }
+
+            const wasAtBottom = container.scrollHeight - container.scrollTop <= container.clientHeight + 45;
+
+            container.innerHTML = messages.map((m) => {
+                const isCustomer = m.sender === 'customer';
+                return `
+                    <div class="flex flex-col ${isCustomer ? 'items-end' : 'items-start'}">
+                        <div class="text-[10px] text-slate-400 mb-1 px-1">
+                            ${isCustomer ? 'អ្នក (Customer)' : '🚚 អ្នកដឹកជញ្ជូន (Driver)'} • ${formatChatTime(m.created_at)}
+                        </div>
+                        <div class="max-w-[82%] px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed shadow-sm break-words ${
+                            isCustomer
+                                ? 'bg-brand-500 text-white rounded-2xl rounded-br-sm font-medium'
+                                : 'bg-white text-navy-900 border border-slate-200 rounded-2xl rounded-bl-sm font-medium'
+                        }">
+                            ${escapeChatHtml(m.message)}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            if (wasAtBottom) {
+                container.scrollTop = container.scrollHeight;
+            }
+        }
+
+        function sendQuickChat(text) {
+            const input = document.getElementById('km-chat-input');
+            if (input) {
+                input.value = text;
+                handleChatSubmit(new Event('submit'));
+            }
+        }
+
+        async function handleChatSubmit(e) {
+            e.preventDefault();
+            const input = document.getElementById('km-chat-input');
+            const btn = document.getElementById('km-chat-send-btn');
+            const text = (input?.value || '').trim();
+            if (!text || !activeChatBookingId) return;
+
+            input.value = '';
+            if (btn) btn.disabled = true;
+
+            try {
+                await fetch(CONFIG.API_PROXY_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'chat_send',
+                        bookingId: activeChatBookingId,
+                        message: text,
+                    }),
+                });
+                await fetchOrderChatMessages();
+            } catch (err) {
+                alert('ផ្ញើសារមិនបានសម្រេច សូមព្យាយាមម្តងទៀត!');
+            } finally {
+                if (btn) btn.disabled = false;
+                input.focus();
+            }
+        }
+
     </script>
 </body>
 </html>

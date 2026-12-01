@@ -9,8 +9,17 @@ function normalizeBookingId(rawId) {
   return String(rawId || '').replace(/^#/, '').trim().toUpperCase();
 }
 
+// Mask phone numbers (Cambodia formats & 8-12 digit sequences) to prevent off-platform bypass
+function sanitizeChatText(rawText) {
+  const text = String(rawText || '').trim();
+  if (!text) return '';
+  return text
+    .replace(/(?:\+?855|0)\s*[1-9]\d[\s.-]?\d{2,3}[\s.-]?\d{3,4}/g, '[លាក់លេខការពារសុវត្ថិភាព]')
+    .replace(/\b\d{8,12}\b/g, '[លាក់លេខការពារសុវត្ថិភាព]');
+}
+
 // ============================================================================
-// DATABASE HELPER (Supports Cloudflare D1 `env.DB` with automatic Webhook fallback)
+// DATABASE HELPER (Cloudflare D1 `env.DB`)
 // ============================================================================
 async function ensureD1Tables(db) {
   if (!db) return false;
@@ -23,6 +32,13 @@ async function ensureD1Tables(db) {
         driver_dispatch_text TEXT,
         driver_info TEXT DEFAULT '',
         updated_at TEXT
+      )`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS chat_messages (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        booking_id TEXT NOT NULL,
+        sender TEXT NOT NULL,
+        message TEXT NOT NULL,
+        created_at TEXT NOT NULL
       )`),
     ]);
     return true;
@@ -62,6 +78,46 @@ async function getBookingRecord(env, bookingId) {
   return null;
 }
 
+async function saveChatMessage(env, bookingId, sender, message) {
+  const cleanId = normalizeBookingId(bookingId);
+  const safeMsg = sanitizeChatText(message).slice(0, 1000);
+  if (!cleanId || !safeMsg) return null;
+  const createdAt = new Date().toISOString();
+
+  if (await ensureD1Tables(env.DB)) {
+    try {
+      await saveBookingRecord(env, cleanId);
+      await env.DB.prepare(
+        `INSERT INTO chat_messages (booking_id, sender, message, created_at)
+         VALUES (?1, ?2, ?3, ?4)`
+      )
+        .bind(cleanId, sender, safeMsg, createdAt)
+        .run();
+    } catch (e) {}
+  }
+
+  return { booking_id: cleanId, sender, message: safeMsg, created_at: createdAt };
+}
+
+async function getChatMessages(env, bookingId) {
+  const cleanId = normalizeBookingId(bookingId);
+  if (!cleanId || !(await ensureD1Tables(env.DB))) return [];
+  try {
+    const res = await env.DB.prepare(
+      `SELECT id, booking_id, sender, message, created_at
+       FROM chat_messages
+       WHERE booking_id = ?1
+       ORDER BY id ASC
+       LIMIT 100`
+    )
+      .bind(cleanId)
+      .all();
+    return res?.results || [];
+  } catch (e) {
+    return [];
+  }
+}
+
 async function getApprovedIdsFromWebhook(botToken) {
   try {
     const res = await fetch(`https://api.telegram.org/bot${botToken}/getWebhookInfo`);
@@ -79,35 +135,30 @@ async function getApprovedIdsFromWebhook(botToken) {
   }
 }
 
-async function markBookingApproved(env, baseApiUrl, bookingId) {
+async function updateBookingStatusD1(env, bookingId, status, driverInfo = '') {
   const cleanId = normalizeBookingId(bookingId);
-  if (!cleanId) return;
+  if (!cleanId) return false;
 
-  // 1. Update D1 Database if bound
   if (await ensureD1Tables(env.DB)) {
     try {
       await env.DB.prepare(
-        `INSERT INTO bookings (id, status, updated_at)
-         VALUES (?1, 'verified', ?2)
-         ON CONFLICT(id) DO UPDATE SET status = 'verified', updated_at = ?2`
+        `INSERT INTO bookings (id, status, driver_info, updated_at)
+         VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(id) DO UPDATE SET
+           status = ?2,
+           driver_info = CASE WHEN ?3 != '' THEN ?3 ELSE bookings.driver_info END,
+           updated_at = ?4`
       )
-        .bind(cleanId, new Date().toISOString())
+        .bind(cleanId, status, driverInfo, new Date().toISOString())
         .run();
+      return true;
     } catch (e) {}
   }
+  return false;
+}
 
-  // 2. Also update Telegram Webhook state so it works even without D1 bound
-  const botToken = env.TELEGRAM_BOT_TOKEN;
-  if (botToken) {
-    const currentList = await getApprovedIdsFromWebhook(botToken);
-    const nextList = [cleanId, ...currentList.filter((id) => id !== cleanId)].slice(0, 30);
-    const nextWebhookUrl = `${baseApiUrl}?approved=${encodeURIComponent(nextList.join(','))}`;
-    await fetch(`https://api.telegram.org/bot${botToken}/setWebhook`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ url: nextWebhookUrl }),
-    });
-  }
+async function markBookingApproved(env, baseApiUrl, bookingId) {
+  await updateBookingStatusD1(env, bookingId, 'verified');
 }
 
 // Optional AI OCR check on uploaded KHQR deposit receipt
@@ -147,6 +198,26 @@ async function handleApiPost(request, env, baseApiUrl) {
     if (body && body.callback_query) {
       const cb = body.callback_query;
       const botToken = env.TELEGRAM_BOT_TOKEN;
+      if (botToken && cb.data && (cb.data.startsWith('step3|') || cb.data.startsWith('step4|'))) {
+        const [stepAction, rawId] = cb.data.split('|');
+        const bookingId = normalizeBookingId(rawId);
+        const newStatus = stepAction === 'step3' ? 'driver_assigned' : 'completed';
+        const statusLabel = stepAction === 'step3' ? '🚛 Step 3: តៃកុងកំពុងទៅលើកអីវ៉ាន់' : '🎉 Step 4: ដឹកជញ្ជូនជោគជ័យ';
+        await Promise.all([
+          fetch(`https://api.telegram.org/bot${botToken}/answerCallbackQuery`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              callback_query_id: cb.id,
+              text: `${statusLabel} (${bookingId})`,
+              show_alert: false,
+            }),
+          }),
+          updateBookingStatusD1(env, bookingId, newStatus),
+        ]);
+        return new Response(JSON.stringify({ ok: true }), { status: 200, headers: corsHeaders });
+      }
+
       if (botToken && cb.data && cb.data.startsWith('approve|')) {
         const bookingId = (cb.data.split('|')[1] || '').trim();
         await Promise.all([
@@ -176,7 +247,6 @@ async function handleApiPost(request, env, baseApiUrl) {
           });
         }
 
-        // Auto-dispatch job card to Driver Group/Channel if DRIVER_CHAT_ID is configured
         const driverChatId = env.DRIVER_CHAT_ID;
         if (driverChatId) {
           const saved = await getBookingRecord(env, bookingId);
@@ -188,6 +258,7 @@ async function handleApiPost(request, env, baseApiUrl) {
             }
           }
           if (dispatchText) {
+            const cleanId = normalizeBookingId(bookingId);
             await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
@@ -195,6 +266,14 @@ async function handleApiPost(request, env, baseApiUrl) {
                 chat_id: driverChatId,
                 text: dispatchText,
                 disable_web_page_preview: true,
+                reply_markup: {
+                  inline_keyboard: [
+                    [
+                      { text: '🚛 ទទួលការងារ / កំពុងទៅលើក (Step 3)', callback_data: `step3|${cleanId}` },
+                      { text: '🎉 ដឹកដល់គោលដៅជោគជ័យ (Step 4)', callback_data: `step4|${cleanId}` }
+                    ]
+                  ]
+                }
               }),
             });
           }
@@ -203,7 +282,47 @@ async function handleApiPost(request, env, baseApiUrl) {
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: corsHeaders });
     }
 
+    // Handle Telegram incoming message (Driver replies to a [CHAT #KM-...] message)
+    if (body && body.message && body.message.text && !body.message.from?.is_bot) {
+      const replyText = body.message.reply_to_message?.text || body.message.reply_to_message?.caption || '';
+      const idMatch = replyText.match(/\[CHAT\s+#?(KM-[A-Z0-9]+)\]/i) || body.message.text.match(/#(KM-[A-Z0-9]+)/i);
+      if (idMatch) {
+        await saveChatMessage(env, idMatch[1], 'driver', body.message.text);
+      }
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: corsHeaders });
+    }
+
     const action = body?.action;
+
+    // 0. Send Chat Message from Order Tracker -> Telegram Relay
+    if (action === 'chat_send') {
+      const bookingId = normalizeBookingId(body.bookingId);
+      const rawMessage = String(body.message || '').trim();
+      if (!bookingId || !rawMessage) {
+        return new Response(
+          JSON.stringify({ ok: false, description: 'Missing bookingId or message' }),
+          { status: 400, headers: corsHeaders }
+        );
+      }
+
+      const savedMsg = await saveChatMessage(env, bookingId, 'customer', rawMessage);
+      const botToken = env.TELEGRAM_BOT_TOKEN;
+      const relayChatId = env.DRIVER_CHAT_ID || env.TELEGRAM_CHAT_ID;
+
+      if (botToken && relayChatId) {
+        await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: relayChatId,
+            text: `💬 [CHAT #${bookingId}] អតិថិជនផ្ញើសារ៖\n"${savedMsg.message}"\n\n👉 ចុច Reply សារនេះ ដើម្បីឆ្លើយតបទៅអតិថិជនវិញ។`,
+            disable_web_page_preview: true,
+          }),
+        });
+      }
+
+      return new Response(JSON.stringify({ ok: true, data: savedMsg }), { status: 200, headers: corsHeaders });
+    }
 
     // 1. Send Text Message to Telegram & Save Booking in D1
     if (action === 'send_message') {
@@ -254,7 +373,6 @@ async function handleApiPost(request, env, baseApiUrl) {
         await saveBookingRecord(env, body.bookingId, '', body.driverDispatchText || '');
       }
 
-      // Run AI Slip OCR check in parallel with binary conversion
       const aiNote = await checkSlipWithGemini(env.GEMINI_API_KEY, base64Data, mimeType, body.expectedDeposit || '');
 
       const binaryStr = atob(base64Data);
@@ -267,8 +385,7 @@ async function handleApiPost(request, env, baseApiUrl) {
 
       let finalCaption = body.caption || '';
       if (aiNote) {
-        finalCaption = `${finalCaption}
-${aiNote}`;
+        finalCaption = `${finalCaption}\n${aiNote}`;
       }
 
       const formData = new FormData();
@@ -294,8 +411,15 @@ ${aiNote}`;
       const geminiKey = env.GEMINI_API_KEY;
       if (!geminiKey) {
         return new Response(
-          JSON.stringify({ error: 'Missing GEMINI_API_KEY in Cloudflare settings' }),
+          JSON.stringify({ ok: false, error: 'Missing GEMINI_API_KEY in Cloudflare settings' }),
           { status: 500, headers: corsHeaders }
+        );
+      }
+
+      if (!body.base64Data) {
+        return new Response(
+          JSON.stringify({ ok: false, error: 'No image data received' }),
+          { status: 400, headers: corsHeaders }
         );
       }
 
@@ -308,7 +432,7 @@ ${aiNote}`;
               {
                 inlineData: {
                   mimeType: body.mimeType || 'image/jpeg',
-                  data: body.base64Data || '',
+                  data: body.base64Data,
                 },
               },
             ],
@@ -328,15 +452,38 @@ ${aiNote}`;
 
       if (!gRes.ok) {
         const errText = await gRes.text();
-        return new Response(JSON.stringify({ error: errText }), { status: 502, headers: corsHeaders });
+        return new Response(JSON.stringify({ ok: false, error: errText }), { status: 502, headers: corsHeaders });
       }
 
       const gData = await gRes.json();
       const rawText = gData?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-      const cleaned = rawText.replace(/```json|```/g, '').trim();
-      const parsed = JSON.parse(cleaned);
+      const cleaned = rawText.replace(/```json|```/gi, '').trim();
+      let parsed = {};
+      try {
+        parsed = JSON.parse(cleaned);
+      } catch (e) {
+        const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          parsed = JSON.parse(jsonMatch[0]);
+        } else {
+          throw new Error('Invalid JSON returned by Gemini AI');
+        }
+      }
 
-      return new Response(JSON.stringify(parsed), { status: 200, headers: corsHeaders });
+      const validTrucks = ['1.25T', '2.5T', '3.5T', '5T'];
+      const truckSize = validTrucks.includes(parsed.truckSize) ? parsed.truckSize : '1.25T';
+      const helpers = Math.min(6, Math.max(1, parseInt(parsed.helpers, 10) || 2));
+
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          truckSize,
+          helpers,
+          itemsSummary: parsed.itemsSummary || '',
+          reason: parsed.reason || '',
+        }),
+        { status: 200, headers: corsHeaders }
+      );
     }
 
     return new Response(JSON.stringify({ ok: false, description: 'Unknown action' }), {
@@ -361,18 +508,27 @@ export default {
         return new Response(null, { status: 204, headers: corsHeaders });
       }
       if (request.method === 'GET') {
+        const chatBookingId = url.searchParams.get('chat');
+        if (chatBookingId) {
+          const cleanId = normalizeBookingId(chatBookingId);
+          const messages = await getChatMessages(env, cleanId);
+          return new Response(
+            JSON.stringify({ ok: true, bookingId: cleanId, messages }),
+            { status: 200, headers: corsHeaders }
+          );
+        }
+
         const checkId = url.searchParams.get('check');
         if (checkId) {
           const cleanId = normalizeBookingId(checkId);
           const dbRecord = await getBookingRecord(env, cleanId);
-          const approvedList = env.TELEGRAM_BOT_TOKEN
-            ? await getApprovedIdsFromWebhook(env.TELEGRAM_BOT_TOKEN)
-            : [];
-          const isVerified = (dbRecord && dbRecord.status === 'verified') || approvedList.includes(cleanId);
+          const currentStatus = dbRecord?.status || 'pending_deposit';
+          const isVerified = ['verified', 'driver_assigned', 'completed'].includes(currentStatus);
           return new Response(
             JSON.stringify({
               ok: true,
               bookingId: cleanId,
+              status: currentStatus,
               verified: isVerified,
               driverInfo: dbRecord?.driver_info || '',
             }),

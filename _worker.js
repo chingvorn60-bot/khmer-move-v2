@@ -21,6 +21,10 @@ function normalizeBookingId(rawId) {
   return String(rawId || '').replace(/^#/, '').trim().toUpperCase();
 }
 
+function normalizePhone(rawPhone) {
+  return String(rawPhone || '').replace(/[^0-9+]/g, '').trim();
+}
+
 // Keep ONLY Telegram-allowed secret token characters (A-Z, a-z, 0-9, _, -)
 function sanitizeWebhookSecret(rawSecret) {
   return String(rawSecret || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 256);
@@ -75,6 +79,10 @@ async function ensureD1Tables(db) {
         deposit15 REAL DEFAULT 0,
         balance85 REAL DEFAULT 0,
         map_link TEXT DEFAULT '',
+        promo_code TEXT DEFAULT '',
+        discount_amount REAL DEFAULT 0,
+        rating INTEGER DEFAULT 0,
+        review_text TEXT DEFAULT '',
         updated_at TEXT
       )`),
       db.prepare(`CREATE TABLE IF NOT EXISTS chat_messages (
@@ -99,6 +107,10 @@ async function ensureD1Tables(db) {
       "deposit15 REAL DEFAULT 0",
       "balance85 REAL DEFAULT 0",
       "map_link TEXT DEFAULT ''",
+      "promo_code TEXT DEFAULT ''",
+      "discount_amount REAL DEFAULT 0",
+      "rating INTEGER DEFAULT 0",
+      "review_text TEXT DEFAULT ''",
     ];
     for (const colDef of extraCols) {
       try {
@@ -121,13 +133,14 @@ async function saveBookingRecord(env, bookingId, adminText = '', driverDispatchT
   if (await ensureD1Tables(env.DB)) {
     try {
       const d = details || {};
+      const cleanPhone = normalizePhone(d.phone || '');
       await env.DB.prepare(
         `INSERT INTO bookings (
            id, status, admin_text, driver_dispatch_text,
            customer_name, customer_phone, pickup, dropoff,
-           truck_code, helpers, booking_datetime, total, deposit15, balance85, map_link, updated_at
+           truck_code, helpers, booking_datetime, total, deposit15, balance85, map_link, promo_code, discount_amount, updated_at
          )
-         VALUES (?1, 'pending_deposit', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+         VALUES (?1, 'pending_deposit', ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
          ON CONFLICT(id) DO UPDATE SET
            admin_text = CASE WHEN ?2 != '' THEN ?2 ELSE bookings.admin_text END,
            driver_dispatch_text = CASE WHEN ?3 != '' THEN ?3 ELSE bookings.driver_dispatch_text END,
@@ -142,14 +155,16 @@ async function saveBookingRecord(env, bookingId, adminText = '', driverDispatchT
            deposit15 = CASE WHEN ?12 > 0 THEN ?12 ELSE bookings.deposit15 END,
            balance85 = CASE WHEN ?13 > 0 THEN ?13 ELSE bookings.balance85 END,
            map_link = CASE WHEN ?14 != '' THEN ?14 ELSE bookings.map_link END,
-           updated_at = ?15`
+           promo_code = CASE WHEN ?15 != '' THEN ?15 ELSE bookings.promo_code END,
+           discount_amount = CASE WHEN ?16 > 0 THEN ?16 ELSE bookings.discount_amount END,
+           updated_at = ?17`
       )
         .bind(
           cleanId,
           adminText,
           driverDispatchText,
           String(d.name || ''),
-          String(d.phone || ''),
+          cleanPhone,
           String(d.pickup || ''),
           String(d.dropoff || ''),
           String(d.truckCode || ''),
@@ -159,6 +174,8 @@ async function saveBookingRecord(env, bookingId, adminText = '', driverDispatchT
           Number(d.deposit15) || 0,
           Number(d.balance85) || 0,
           String(d.mapLink || ''),
+          String(d.promoCode || ''),
+          Number(d.discountAmount) || 0,
           new Date().toISOString()
         )
         .run();
@@ -176,6 +193,22 @@ async function getBookingRecord(env, bookingId) {
     } catch (e) {}
   }
   return null;
+}
+
+async function getBookingsByPhone(env, rawPhone) {
+  const cleanPhone = normalizePhone(rawPhone);
+  if (!cleanPhone || cleanPhone.length < 7 || !(await ensureD1Tables(env.DB))) return [];
+  const last8 = cleanPhone.slice(-8);
+  try {
+    const res = await env.DB.prepare(
+      `SELECT * FROM bookings WHERE customer_phone LIKE ?1 ORDER BY updated_at DESC LIMIT 10`
+    )
+      .bind(`%${last8}`)
+      .all();
+    return res?.results || [];
+  } catch (e) {
+    return [];
+  }
 }
 
 async function saveChatMessage(env, bookingId, sender, message) {
@@ -401,7 +434,7 @@ async function handleApiPost(request, env, corsHeaders) {
             existingBooking.balance85 ? `💵 ប្រាក់ប្រមូលពីភ្ញៀវពេលដល់ (85%)៖ $${Number(existingBooking.balance85).toFixed(2)}` : '',
             existingBooking.map_link ? `🗺️ ផែនទី៖ ${existingBooking.map_link}` : '',
             '--------------------------------',
-            '💬 ប្រសិនបើភ្ញៀវផ្ញើសារក្នុងវេបសាយ Bot នឹងបញ្ជូនមកទីនេះដោយស្វ័យប្រវត្តិ។',
+            '💬 ប្រសិនបើភ្ញៀវផ្ញើសារក្នុងវេបសាយ Bot នឹងបញ្ជូនមកទីនេះដោយស្វ័យប្រវត្តិ (អាចវាយតបធម្មតា ឬ Reply បានភ្លាមៗ)។',
           ].filter(Boolean);
 
           await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
@@ -486,21 +519,86 @@ async function handleApiPost(request, env, corsHeaders) {
     }
 
     // ========================================================================
-    // B. HANDLE TELEGRAM INCOMING MESSAGE
+    // B. HANDLE TELEGRAM INCOMING MESSAGE (PRIVATE CHAT & REPLY FALLBACK)
     // ========================================================================
     if (body && body.message && body.message.text && !body.message.from?.is_bot) {
+      const senderChatId = String(body.message.chat?.id || '');
       const replyText = body.message.reply_to_message?.text || body.message.reply_to_message?.caption || '';
       const idMatch =
         replyText.match(/\[CHAT\s+#?(KM-[A-Z0-9]+)\]/i) ||
         body.message.text.match(/#(KM-[A-Z0-9]+)/i);
-      if (idMatch) {
+
+      let targetBookingId = idMatch ? idMatch[1] : '';
+
+      // Auto-resolve latest active job if driver/admin replies directly in Private Chat without swiping Reply
+      if (!targetBookingId && body.message.chat?.type === 'private' && senderChatId && (await ensureD1Tables(env.DB))) {
+        const latestJob = await env.DB.prepare(
+          `SELECT id FROM bookings 
+           WHERE driver_chat_id = ?1 AND status IN ('driver_assigned', 'verified') 
+           ORDER BY updated_at DESC LIMIT 1`
+        )
+          .bind(senderChatId)
+          .first();
+
+        if (latestJob?.id) {
+          targetBookingId = latestJob.id;
+        } else if (senderChatId === String(env.TELEGRAM_CHAT_ID || '')) {
+          const latestAdminJob = await env.DB.prepare(
+            `SELECT id FROM bookings 
+             WHERE status IN ('pending_deposit', 'slip_submitted', 'verified', 'driver_assigned') 
+             ORDER BY updated_at DESC LIMIT 1`
+          ).first();
+          if (latestAdminJob?.id) {
+            targetBookingId = latestAdminJob.id;
+          }
+        }
+      }
+
+      if (targetBookingId) {
         const cleanMsg = body.message.text.replace(/#(KM-[A-Z0-9]+)/gi, '').trim() || body.message.text;
-        await saveChatMessage(env, idMatch[1], 'driver', cleanMsg);
+        await saveChatMessage(env, targetBookingId, 'driver', cleanMsg);
       }
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: corsHeaders });
     }
 
     const action = body?.action;
+
+    // ========================================================================
+    // 0B. SUBMIT DRIVER RATING & FEEDBACK AFTER COMPLETED DELIVERY
+    // ========================================================================
+    if (action === 'submit_rating') {
+      const bookingId = normalizeBookingId(body.bookingId);
+      const rating = Math.min(5, Math.max(1, parseInt(body.rating, 10) || 5));
+      const reviewText = String(body.reviewText || '').trim().slice(0, 500);
+      if (!bookingId) {
+        return new Response(JSON.stringify({ ok: false, description: 'Invalid bookingId' }), {
+          status: 400,
+          headers: corsHeaders,
+        });
+      }
+      if (await ensureD1Tables(env.DB)) {
+        await env.DB.prepare(
+          `UPDATE bookings SET rating = ?1, review_text = ?2, updated_at = ?3 WHERE id = ?4`
+        )
+          .bind(rating, reviewText, new Date().toISOString(), bookingId)
+          .run();
+      }
+      if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {
+        const stars = '⭐'.repeat(rating);
+        await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chat_id: env.TELEGRAM_CHAT_ID,
+            text: `🌟 CUSTOMER REVIEW (#${bookingId})\nRating: ${stars} (${rating}/5)\nComment: ${reviewText || 'No comment'}`,
+          }),
+        });
+      }
+      return new Response(JSON.stringify({ ok: true, rating, reviewText }), {
+        status: 200,
+        headers: corsHeaders,
+      });
+    }
 
     // ========================================================================
     // 0. SEND CHAT MESSAGE FROM ORDER TRACKER -> PRIVATE TELEGRAM RELAY
@@ -526,7 +624,7 @@ async function handleApiPost(request, env, corsHeaders) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             chat_id: targetChatId,
-            text: `💬 [CHAT #${bookingId}] អតិថិជនផ្ញើសារ៖\n"${savedMsg.message}"\n\n👉 ចុច Reply សារនេះ ដើម្បីឆ្លើយតបទៅអតិថិជនវិញ។`,
+            text: `💬 [CHAT #${bookingId}] អតិថិជនផ្ញើសារ៖\n"${savedMsg.message}"\n\n👉 វាយសារតបធម្មតា ឬចុច Reply ដើម្បីឆ្លើយតបទៅអតិថិជនវិញ។`,
             disable_web_page_preview: true,
           }),
         });
@@ -734,6 +832,17 @@ export default {
       }
       if (request.method === 'GET') {
         if (url.searchParams.get('setup_webhook') === '1') {
+          const cleanSecret = sanitizeWebhookSecret(env.TELEGRAM_WEBHOOK_SECRET);
+          if (cleanSecret) {
+            const providedKey = sanitizeWebhookSecret(url.searchParams.get('key') || '');
+            if (providedKey !== cleanSecret) {
+              return new Response(
+                JSON.stringify({ ok: false, error: 'Unauthorized: append &key=YOUR_TELEGRAM_WEBHOOK_SECRET' }),
+                { status: 401, headers: corsHeaders }
+              );
+            }
+          }
+
           const botToken = env.TELEGRAM_BOT_TOKEN;
           if (!botToken) {
             return new Response(
@@ -743,7 +852,6 @@ export default {
           }
 
           const webhookUrl = `${url.origin}/khmermove-api`;
-          const cleanSecret = sanitizeWebhookSecret(env.TELEGRAM_WEBHOOK_SECRET);
           const payload = {
             url: webhookUrl,
             allowed_updates: ['message', 'callback_query'],
@@ -780,12 +888,63 @@ export default {
           );
         }
 
+        if (url.searchParams.get('admin_orders') === '1') {
+          const cleanSecret = sanitizeWebhookSecret(env.TELEGRAM_WEBHOOK_SECRET);
+          if (cleanSecret) {
+            const providedKey = sanitizeWebhookSecret(url.searchParams.get('key') || '');
+            if (providedKey !== cleanSecret) {
+              return new Response(
+                JSON.stringify({ ok: false, error: 'Unauthorized admin key' }),
+                { status: 401, headers: corsHeaders }
+              );
+            }
+          }
+          if (!(await ensureD1Tables(env.DB))) {
+            return new Response(JSON.stringify({ ok: false, error: 'D1 not bound' }), {
+              status: 500,
+              headers: corsHeaders,
+            });
+          }
+          const rows = await env.DB.prepare(
+            `SELECT id, status, driver_info, customer_name, customer_phone, pickup, dropoff, truck_code, helpers, booking_datetime, total, deposit15, balance85, promo_code, rating, review_text, updated_at
+             FROM bookings ORDER BY updated_at DESC LIMIT 50`
+          ).all();
+          return new Response(
+            JSON.stringify({ ok: true, orders: rows?.results || [] }),
+            { status: 200, headers: corsHeaders }
+          );
+        }
+
         const chatBookingId = url.searchParams.get('chat');
         if (chatBookingId) {
           const cleanId = normalizeBookingId(chatBookingId);
           const messages = await getChatMessages(env, cleanId);
           return new Response(
             JSON.stringify({ ok: true, bookingId: cleanId, messages }),
+            { status: 200, headers: corsHeaders }
+          );
+        }
+
+        const phoneQuery = url.searchParams.get('phone');
+        if (phoneQuery) {
+          const rows = await getBookingsByPhone(env, phoneQuery);
+          const orders = rows.map((r) => ({
+            id: `#${r.id}`,
+            name: r.customer_name || '',
+            phone: r.customer_phone || '',
+            pickup: r.pickup || 'Phnom Penh',
+            dropoff: r.dropoff || 'Destination',
+            truckCode: r.truck_code || '1.25T',
+            helpers: r.helpers || 0,
+            datetime: r.booking_datetime || '',
+            total: Number(r.total) || 0,
+            deposit15: Number(r.deposit15) || 0,
+            balance85: Number(r.balance85) || 0,
+            status: r.status || 'pending_deposit',
+            driverInfo: r.driver_info || '',
+          }));
+          return new Response(
+            JSON.stringify({ ok: true, orders }),
             { status: 200, headers: corsHeaders }
           );
         }
@@ -833,7 +992,7 @@ export default {
         return new Response(
           JSON.stringify({
             ok: true,
-            service: 'Khmer Move API Worker v2.1',
+            service: 'Khmer Move API Worker v2.5 (Enhanced)',
             keysConfigured: {
               GEMINI_API_KEY: Boolean(env.GEMINI_API_KEY),
               TELEGRAM_BOT_TOKEN: Boolean(env.TELEGRAM_BOT_TOKEN),

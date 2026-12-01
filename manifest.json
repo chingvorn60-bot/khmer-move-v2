@@ -1,22 +1,13 @@
 {
-  "name": "Khmer Move - ដឹកទំនិញ & រើផ្ទះ",
+  "name": "Khmer Move - សេវាកម្មដឹកទំនិញ & រើផ្ទះ",
   "short_name": "Khmer Move",
   "description": "សេវាកម្មឡានដឹកទំនិញ 1.25T, 2.5T, 3.5T, 5T និងកម្មករជួយលើកសម្ភារៈ ២៤/៧ នៅភ្នំពេញ និងតាមខេត្ត។",
-  "start_url": "/",
-  "scope": "/",
+  "start_url": "/#tab-book",
   "display": "standalone",
-  "orientation": "portrait",
   "background_color": "#0F172A",
-  "theme_color": "#0F172A",
-  "lang": "km",
-  "categories": ["business", "logistics", "transportation"],
+  "theme_color": "#F97316",
+  "orientation": "portrait-primary",
   "icons": [
-    {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%230F172A'/%3E%3Crect x='26' y='60' width='88' height='60' rx='12' fill='%23F97316'/%3E%3Cpath d='M114 78h34l18 24v18h-52V78z' fill='%23FB923C'/%3E%3Ccircle cx='60' cy='130' r='16' fill='%23FFFFFF'/%3E%3Ccircle cx='60' cy='130' r='7' fill='%230F172A'/%3E%3Ccircle cx='142' cy='130' r='16' fill='%23FFFFFF'/%3E%3Ccircle cx='142' cy='130' r='7' fill='%230F172A'/%3E%3C/svg%3E",
-      "sizes": "192x192",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    },
     {
       "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230F172A'/%3E%3Crect x='72' y='160' width='232' height='160' rx='32' fill='%23F97316'/%3E%3Cpath d='M304 208h88l48 64v48H304V208z' fill='%23FB923C'/%3E%3Ccircle cx='160' cy='344' r='44' fill='%23FFFFFF'/%3E%3Ccircle cx='160' cy='344' r='20' fill='%230F172A'/%3E%3Ccircle cx='376' cy='344' r='44' fill='%23FFFFFF'/%3E%3Ccircle cx='376' cy='344' r='20' fill='%230F172A'/%3E%3C/svg%3E",
       "sizes": "512x512",

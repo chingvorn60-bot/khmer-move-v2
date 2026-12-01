@@ -374,7 +374,27 @@
                                     </div>
                                     <span class="text-xs font-extrabold text-brand-600">+$8</span>
                                 </label>
+                                <label class="flex items-center justify-between p-2.5 rounded-xl border border-emerald-200 bg-emerald-50/50 hover:border-emerald-400 cursor-pointer transition-colors">
+                                    <div class="flex items-center gap-2.5">
+                                        <input type="checkbox" id="addon-cleaning" value="25" onchange="calculateEstimate()" class="w-4 h-4 accent-emerald-600 rounded cursor-pointer">
+                                        <span class="text-xs font-bold text-navy-900" data-i18n="addon_cleaning_lbl">🧹 សេវាសម្អាតផ្ទះ/បន្ទប់មុន ឬក្រោយរើចេញ</span>
+                                    </div>
+                                    <span class="text-xs font-extrabold text-emerald-700">+$25</span>
+                                </label>
                             </div>
+                        </div>
+
+                        <!-- PROMO CODE DISCOUNT INPUT -->
+                        <div class="pt-3 mt-3 border-t border-slate-100">
+                            <div class="flex items-center justify-between mb-1.5">
+                                <label class="text-xs font-bold text-slate-600" data-i18n="promo_label">🎟️ លេខកូដបញ្ចុះតម្លៃ (Promo Code)៖</label>
+                                <button type="button" onclick="applyQuickPromo('KM10')" class="text-[11px] font-extrabold text-brand-600 hover:underline cursor-pointer" data-i18n="promo_hint_btn">ប្រើកូដ KM10 (-10%)</button>
+                            </div>
+                            <div class="flex gap-1.5">
+                                <input type="text" id="calc-promo-input" oninput="this.value=this.value.toUpperCase()" data-i18n-placeholder="promo_ph" placeholder="ឧ. KM10 ឬ FIRST15" class="flex-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-extrabold uppercase text-navy-900 focus:border-brand-500 outline-none">
+                                <button type="button" onclick="applyPromoCode()" id="calc-promo-btn" class="px-3.5 py-2 rounded-xl bg-navy-900 hover:bg-brand-500 text-white text-xs font-extrabold transition-colors cursor-pointer shrink-0" data-i18n="promo_apply_btn">ប្រើកូដ</button>
+                            </div>
+                            <div id="promo-status-msg" class="hidden mt-1.5 text-[11px] font-bold"></div>
                         </div>
                     </div>
 
@@ -841,18 +861,18 @@
                     <div>
                         <span class="text-brand-600 font-bold text-xs uppercase tracking-wider" data-i18n="trk_tag">ប្រព័ន្ធតាមដានការកក់ឡាន</span>
                         <h2 class="text-xl sm:text-2xl font-extrabold text-navy-900 mt-0.5" data-i18n="trk_title">ឆែកមើលស្ថានភាពកក់ឡានរបស់អ្នក (Order Tracker)</h2>
-                        <p class="text-xs sm:text-sm text-slate-500 mt-1" data-i18n="trk_subtitle">បញ្ចូលលេខកូដកក់ (ឧ. #KM-268819) ដើម្បីមើលស្ថានភាពឡាន និងព័ត៌មានតៃកុង</p>
+                        <p class="text-xs sm:text-sm text-slate-500 mt-1" data-i18n="trk_subtitle">បញ្ចូលលេខកូដកក់ (ឧ. #KM-268819) ឬលេខទូរស័ព្ទ (ឧ. 012 345 678) ដើម្បីមើលស្ថានភាពឡាន</p>
                     </div>
                     <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
-                        <input type="text" id="tracker-code-input" value="#KM-268819" onkeydown="if(event.key==='Enter'){event.preventDefault();lookupOrderStatus();}" placeholder="#KM-XXXXXX" class="w-full sm:w-48 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-extrabold uppercase text-navy-900 focus:border-brand-500 outline-none">
-                        <button type="button" onclick="lookupOrderStatus()" class="px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-extrabold text-sm shadow transition-colors flex items-center justify-center gap-1.5 cursor-pointer">
+                        <input type="text" id="tracker-code-input" value="#KM-268819" onkeydown="if(event.key==='Enter'){event.preventDefault();lookupOrderStatus(true);}" data-i18n-placeholder="trk_input_ph" placeholder="#KM-XXXXXX ឬ លេខទូរស័ព្ទ" class="w-full sm:w-56 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm font-extrabold uppercase text-navy-900 focus:border-brand-500 outline-none">
+                        <button type="button" onclick="lookupOrderStatus(true)" class="px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-extrabold text-sm shadow transition-colors flex items-center justify-center gap-1.5 cursor-pointer">
                             <i class="fa-solid fa-magnifying-glass"></i>
                             <span data-i18n="trk_search_btn">ឆែកមើលឥឡូវ</span>
                         </button>
                     </div>
                 </div>
 
-                <!-- Recent Bookings Quick Selector (Auto-populated from localStorage) -->
+                <!-- Recent Bookings Quick Selector (Auto-populated from localStorage or Phone Search) -->
                 <div id="recent-orders-bar" class="hidden pt-4 flex flex-wrap items-center gap-2">
                     <span class="text-xs font-bold text-slate-500" data-i18n="trk_recent_lbl">ការកក់ថ្មីៗរបស់អ្នក៖</span>
                     <div id="recent-orders-pills" class="flex flex-wrap gap-1.5"></div>
@@ -918,10 +938,13 @@
                         </div>
                     </div>
 
-                    <!-- QUICK RESCHEDULE / CANCEL REQUEST BAR -->
+                    <!-- QUICK REBOOK / RESCHEDULE / CANCEL REQUEST BAR -->
                     <div id="order-manage-actions" class="hidden flex flex-wrap items-center justify-between gap-2 bg-slate-50 px-4 py-3 rounded-2xl border border-slate-200">
-                        <span class="text-xs font-bold text-slate-600" data-i18n="trk_manage_lbl">ត្រូវការប្តូរម៉ោង ឬសាកសួរបន្ថែម?</span>
+                        <span class="text-xs font-bold text-slate-600" data-i18n="trk_manage_lbl">គ្រប់គ្រងការកក់របស់អ្នក៖</span>
                         <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" onclick="rebookCurrentOrder()" class="px-3 py-1.5 rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-900 text-xs font-extrabold cursor-pointer transition-colors">
+                                <i class="fa-solid fa-rotate-right"></i> <span data-i18n="trk_btn_rebook">កក់ម្តងទៀត (Rebook)</span>
+                            </button>
                             <button type="button" onclick="sendOrderChangeRequest('reschedule')" class="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-extrabold cursor-pointer transition-colors">
                                 <i class="fa-regular fa-clock"></i> <span data-i18n="trk_btn_reschedule">ស្នើសុំប្តូរម៉ោង</span>
                             </button>
@@ -929,6 +952,28 @@
                                 <i class="fa-solid fa-ban"></i> <span data-i18n="trk_btn_cancel">ស្នើសុំលុបចោលការកក់</span>
                             </button>
                         </div>
+                    </div>
+
+                    <!-- DRIVER 5-STAR RATING & REVIEW CARD -->
+                    <div id="order-rating-card" class="hidden bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 rounded-2xl p-4 sm:p-5 space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <h4 class="text-sm font-extrabold text-navy-900" data-i18n="rate_title">⭐ វាយតម្លៃសេវាកម្មតៃកុងឡាន និងក្រុមការងារ</h4>
+                                <p class="text-[11px] text-slate-600" data-i18n="rate_sub">មតិរបស់អ្នកជួយពង្រឹងគុណភាពសេវាកម្ម Khmer Move ឱ្យកាន់តែល្អប្រសើរ</p>
+                            </div>
+                            <div id="rate-stars-row" class="flex items-center gap-1 text-xl text-amber-400">
+                                <button type="button" onclick="setRatingStars(1)" class="rate-star-btn cursor-pointer hover:scale-110 transition-transform" data-star="1">★</button>
+                                <button type="button" onclick="setRatingStars(2)" class="rate-star-btn cursor-pointer hover:scale-110 transition-transform" data-star="2">★</button>
+                                <button type="button" onclick="setRatingStars(3)" class="rate-star-btn cursor-pointer hover:scale-110 transition-transform" data-star="3">★</button>
+                                <button type="button" onclick="setRatingStars(4)" class="rate-star-btn cursor-pointer hover:scale-110 transition-transform" data-star="4">★</button>
+                                <button type="button" onclick="setRatingStars(5)" class="rate-star-btn cursor-pointer hover:scale-110 transition-transform" data-star="5">★</button>
+                            </div>
+                        </div>
+                        <div id="rate-form-row" class="flex flex-col sm:flex-row gap-2">
+                            <input type="text" id="rate-review-input" data-i18n-placeholder="rate_ph" placeholder="សរសេរមតិយោបល់របស់អ្នក (ឧ. តៃកុងរួសរាយ លើកអីវ៉ាន់ប្រយ័ត្នល្អ)..." class="flex-1 rounded-xl border border-amber-300 bg-white px-3.5 py-2 text-xs sm:text-sm text-navy-900 focus:border-brand-500 outline-none">
+                            <button type="button" id="rate-submit-btn" onclick="submitDriverRating()" class="px-4 py-2 rounded-xl bg-brand-500 hover:bg-brand-600 text-white font-extrabold text-xs sm:text-sm shadow transition-colors shrink-0 cursor-pointer" data-i18n="rate_btn">ផ្ញើការវាយតម្លៃ</button>
+                        </div>
+                        <div id="rate-feedback-msg" class="hidden text-xs font-extrabold text-emerald-700"></div>
                     </div>
 
                     <!-- ==================== KHMER MOVE LIVE RELAY CHAT (CUSTOMER <-> DRIVER) ==================== -->
@@ -1023,6 +1068,32 @@
                 </div>
             </div>
 
+            <!-- Frequently Asked Questions (FAQ) -->
+            <div class="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200">
+                <div class="text-center max-w-2xl mx-auto mb-6">
+                    <span class="text-brand-600 font-bold text-xs uppercase tracking-wider" data-i18n="faq_tag">សំណួរដែលសួរញឹកញាប់ (FAQ)</span>
+                    <h2 class="text-xl sm:text-2xl font-extrabold text-navy-900 mt-1" data-i18n="faq_title">ចម្ងល់ទូទៅអំពីការកក់ឡាន និងការទូទាត់</h2>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs sm:text-sm">
+                    <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+                        <h4 class="font-extrabold text-navy-900 flex items-center gap-2"><i class="fa-solid fa-circle-question text-brand-500"></i> <span data-i18n="faq_q1">ហេតុអ្វីត្រូវកក់មុន ១៥% តាម KHQR?</span></h4>
+                        <p class="text-slate-600 leading-relaxed" data-i18n="faq_a1">ប្រាក់កក់ ១៥% ជួយចាក់សោរឡាន និងម៉ោងជូនលោកអ្នក ១០០% ដើម្បីធានាថាតៃកុងនឹងទៅដល់ទៀងម៉ោង និងការពារការកក់ចោល។</p>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+                        <h4 class="font-extrabold text-navy-900 flex items-center gap-2"><i class="fa-solid fa-circle-question text-brand-500"></i> <span data-i18n="faq_q2">តើអាចកក់ឡានបន្ទាន់ភ្លាមៗបានទេ?</span></h4>
+                        <p class="text-slate-600 leading-relaxed" data-i18n="faq_a2">បាទ/ចាស បាន! សម្រាប់ក្នុងភ្នំពេញ ឡានអាចទៅដល់ទីតាំងក្នុងរយៈពេល ៣០ ទៅ ៤៥ នាទី បន្ទាប់ពីផ្ទៀងផ្ទាត់ប្រាក់កក់រួច។</p>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+                        <h4 class="font-extrabold text-navy-900 flex items-center gap-2"><i class="fa-solid fa-circle-question text-brand-500"></i> <span data-i18n="faq_q3">តើកម្មករជួយលើកអីវ៉ាន់រៀបចំដល់ក្នុងបន្ទប់ទេ?</span></h4>
+                        <p class="text-slate-600 leading-relaxed" data-i18n="faq_a3">បាទ/ចាស! កម្មកររបស់យើងនឹងជួយលើកពីក្នុងផ្ទះចាស់ ដាក់លើឡាន និងលើករៀបចំចូលក្នុងផ្ទះថ្មីតាមទីតាំងដែលលោកអ្នកចង់បាន។</p>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-1.5">
+                        <h4 class="font-extrabold text-navy-900 flex items-center gap-2"><i class="fa-solid fa-circle-question text-brand-500"></i> <span data-i18n="faq_q4">តើឡានមានទូបិទជិតការពារទឹកភ្លៀងទេ?</span></h4>
+                        <p class="text-slate-600 leading-relaxed" data-i18n="faq_a4">មានគ្រប់ខ្នាត (1.25T, 2.5T, 3.5T, 5T) ទាំងឡានទូបិទជិតការពារភ្លៀង ១០០% និងឡានទ្រុងបើកសម្រាប់ទំនិញខ្ពស់ៗ។</p>
+                    </div>
+                </div>
+            </div>
+
             <!-- Direct Contact & Quick Telegram Bot Card -->
             <div class="bg-navy-900 text-white rounded-3xl p-6 sm:p-8 shadow-lg">
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
@@ -1086,6 +1157,27 @@
             </div>
         </section>
     </main>
+
+    <!-- FLOATING QUICK SUPPORT BUTTON -->
+    <div class="fixed bottom-16 md:bottom-6 right-3 sm:right-6 z-30 flex flex-col items-end gap-2">
+        <div id="support-fab-menu" class="hidden flex-col gap-2 bg-white/95 backdrop-blur-md p-2.5 rounded-2xl shadow-2xl border border-slate-200 text-xs font-extrabold">
+            <a href="https://t.me/ChingToEz" target="_blank" rel="noopener noreferrer" class="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 transition-colors">
+                <i class="fa-brands fa-telegram text-base text-sky-500"></i>
+                <span>Telegram (@ChingToEz)</span>
+            </a>
+            <a href="https://wa.me/85599284605" target="_blank" rel="noopener noreferrer" class="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 transition-colors">
+                <i class="fa-brands fa-whatsapp text-base text-emerald-500"></i>
+                <span>WhatsApp (099 284 605)</span>
+            </a>
+            <a href="tel:+85599284605" class="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 transition-colors">
+                <i class="fa-solid fa-phone-volume text-sm text-brand-500"></i>
+                <span>តេផ្ទាល់ (099 284 605)</span>
+            </a>
+        </div>
+        <button type="button" onclick="toggleSupportFab()" aria-label="Customer Support" class="w-12 h-12 rounded-full bg-brand-500 hover:bg-brand-600 text-white shadow-xl shadow-brand-500/35 flex items-center justify-center text-xl transition-transform hover:scale-105 cursor-pointer">
+            <i id="support-fab-icon" class="fa-solid fa-headset"></i>
+        </button>
+    </div>
 
     <!-- Footer -->
     <footer class="bg-navy-950 text-slate-400 py-5 border-t border-slate-800 text-center text-xs">
@@ -1356,6 +1448,27 @@
                 addon_packing_summary: "កេសឥវ៉ាន់ + ថង់ Bubble Wrap (+$10)",
                 addon_assembly_summary: "ជាងដោះ និងដំឡើងគ្រែ/ទូ (+$12)",
                 addon_multistop_summary: "បន្ថែមចំណុចឈប់ (+$8)",
+                addon_cleaning_lbl: "🧹 សេវាសម្អាតផ្ទះ/បន្ទប់មុន ឬក្រោយរើចេញ",
+                addon_cleaning_summary: "សម្អាតផ្ទះ/បន្ទប់ (+$25)",
+                promo_label: "🎟️ លេខកូដបញ្ចុះតម្លៃ (Promo Code)៖",
+                promo_hint_btn: "ប្រើកូដ KM10 (-10%)",
+                promo_ph: "ឧ. KM10 ឬ FIRST15",
+                promo_apply_btn: "ប្រើកូដ",
+                trk_btn_rebook: "កក់ម្តងទៀត (Rebook)",
+                rate_title: "⭐ វាយតម្លៃសេវាកម្មតៃកុងឡាន និងក្រុមការងារ",
+                rate_sub: "មតិរបស់អ្នកជួយពង្រឹងគុណភាពសេវាកម្ម Khmer Move ឱ្យកាន់តែល្អប្រសើរ",
+                rate_ph: "សរសេរមតិយោបល់របស់អ្នក (ឧ. តៃកុងរួសរាយ លើកអីវ៉ាន់ប្រយ័ត្នល្អ)...",
+                rate_btn: "ផ្ញើការវាយតម្លៃ",
+                faq_tag: "សំណួរដែលសួរញឹកញាប់ (FAQ)",
+                faq_title: "ចម្ងល់ទូទៅអំពីការកក់ឡាន និងការទូទាត់",
+                faq_q1: "ហេតុអ្វីត្រូវកក់មុន ១៥% តាម KHQR?",
+                faq_a1: "ប្រាក់កក់ ១៥% ជួយចាក់សោរឡាន និងម៉ោងជូនលោកអ្នក ១០០% ដើម្បីធានាថាតៃកុងនឹងទៅដល់ទៀងម៉ោង និងការពារការកក់ចោល។",
+                faq_q2: "តើអាចកក់ឡានបន្ទាន់ភ្លាមៗបានទេ?",
+                faq_a2: "បាទ/ចាស បាន! សម្រាប់ក្នុងភ្នំពេញ ឡានអាចទៅដល់ទីតាំងក្នុងរយៈពេល ៣០ ទៅ ៤៥ នាទី បន្ទាប់ពីផ្ទៀងផ្ទាត់ប្រាក់កក់រួច។",
+                faq_q3: "តើកម្មករជួយលើកអីវ៉ាន់រៀបចំដល់ក្នុងបន្ទប់ទេ?",
+                faq_a3: "បាទ/ចាស! កម្មកររបស់យើងនឹងជួយលើកពីក្នុងផ្ទះចាស់ ដាក់លើឡាន និងលើករៀបចំចូលក្នុងផ្ទះថ្មីតាមទីតាំងដែលលោកអ្នកចង់បាន។",
+                faq_q4: "តើឡានមានទូបិទជិតការពារទឹកភ្លៀងទេ?",
+                faq_a4: "មានគ្រប់ខ្នាត (1.25T, 2.5T, 3.5T, 5T) ទាំងឡានទូបិទជិតការពារភ្លៀង ១០០% និងឡានទ្រុងបើកសម្រាប់ទំនិញខ្ពស់ៗ។",
                 chk_title: "📦 បញ្ជីសម្ភារៈរើផ្ទះ (ធីកដើម្បីណែនាំឡាន)",
                 chk_rec_default: "ណែនាំ៖ 1.25T ⭐",
                 chk_rec_med: "ណែនាំ៖ 2.5T",
@@ -1466,7 +1579,8 @@
                 drv_submit: "បញ្ជូនពាក្យចុះឈ្មោះម្ចាស់ឡាន",
                 trk_tag: "ប្រព័ន្ធតាមដានការកក់ឡាន",
                 trk_title: "ឆែកមើលស្ថានភាពកក់ឡានរបស់អ្នក (Order Tracker)",
-                trk_subtitle: "បញ្ចូលលេខកូដកក់ (ឧ. #KM-268819) ដើម្បីមើលស្ថានភាពឡាន និងព័ត៌មានតៃកុង",
+                trk_subtitle: "បញ្ចូលលេខកូដកក់ (ឧ. #KM-268819) ឬលេខទូរស័ព្ទ (ឧ. 012 345 678) ដើម្បីមើលស្ថានភាពឡាន",
+                trk_input_ph: "#KM-XXXXXX ឬ លេខទូរស័ព្ទ",
                 trk_search_btn: "ឆែកមើលឥឡូវ",
                 trk_recent_lbl: "ការកក់ថ្មីៗរបស់អ្នក៖",
                 trk_order_id_lbl: "លេខកូដកក់ (Booking ID)៖",
@@ -1587,6 +1701,27 @@
                 addon_packing_summary: "Boxes & Bubble Wrap (+$10)",
                 addon_assembly_summary: "Bed/Wardrobe Assembly (+$12)",
                 addon_multistop_summary: "Extra Stop (+$8)",
+                addon_cleaning_lbl: "🧹 Move-Out / Move-In Deep Cleaning",
+                addon_cleaning_summary: "Deep House Cleaning (+$25)",
+                promo_label: "🎟️ Promo / Discount Code:",
+                promo_hint_btn: "Use KM10 (-10%)",
+                promo_ph: "e.g. KM10 or FIRST15",
+                promo_apply_btn: "Apply",
+                trk_btn_rebook: "Rebook Trip",
+                rate_title: "⭐ Rate Your Driver & Moving Crew",
+                rate_sub: "Your feedback helps us maintain top-rated drivers across Cambodia",
+                rate_ph: "Write a quick review (e.g. Punctual driver, careful with furniture)...",
+                rate_btn: "Submit Review",
+                faq_tag: "FREQUENTLY ASKED QUESTIONS",
+                faq_title: "Common Questions About Booking & Payment",
+                faq_q1: "Why is a 15% KHQR deposit required?",
+                faq_a1: "The 15% deposit locks your truck and scheduled time slot 100%, guaranteeing driver arrival and preventing fake bookings.",
+                faq_q2: "Can I book an urgent same-day truck?",
+                faq_a2: "Yes! Within Phnom Penh, trucks typically arrive within 30–45 minutes after deposit verification.",
+                faq_q3: "Do helpers carry items into rooms upstairs?",
+                faq_a3: "Yes! Our trained helpers load from inside your old home and place furniture neatly inside your new rooms.",
+                faq_q4: "Do you have closed box trucks for rain protection?",
+                faq_a4: "Yes, we offer 100% weather-sealed closed box trucks as well as open flatbed cargo trucks in 1.25T, 2.5T, 3.5T, and 5T.",
                 chk_title: "📦 Moving Checklist (Auto-suggests Truck)",
                 chk_rec_default: "Rec: 1.25T ⭐",
                 chk_rec_med: "Rec: 2.5T",
@@ -1697,7 +1832,8 @@
                 drv_submit: "Submit Driver Registration",
                 trk_tag: "LIVE ORDER STATUS TRACKER",
                 trk_title: "Track Your Moving Truck Booking",
-                trk_subtitle: "Enter your Booking ID (e.g. #KM-268819) to check live progress and assigned driver details",
+                trk_subtitle: "Enter your Booking ID (e.g. #KM-268819) or Phone Number (e.g. 012 345 678) to check live progress",
+                trk_input_ph: "#KM-XXXXXX or Phone Number",
                 trk_search_btn: "Track Now",
                 trk_recent_lbl: "Your Recent Bookings:",
                 trk_order_id_lbl: "Booking ID:",
@@ -1818,6 +1954,27 @@
                 addon_packing_summary: "搬家纸箱 + 气泡膜 (+$10)",
                 addon_assembly_summary: "拆装床具/衣柜 (+$12)",
                 addon_multistop_summary: "增加中途停靠点 (+$8)",
+                addon_cleaning_lbl: "🧹 搬入/搬出专业房屋深度保洁",
+                addon_cleaning_summary: "房屋深度保洁 (+$25)",
+                promo_label: "🎟️ 优惠折扣码 (Promo Code)：",
+                promo_hint_btn: "使用 KM10 (-10%)",
+                promo_ph: "例如 KM10 或 FIRST15",
+                promo_apply_btn: "使用",
+                trk_btn_rebook: "一键再次预订",
+                rate_title: "⭐ 评价本次司机与搬运团队服务",
+                rate_sub: "您的真实评价将帮助 Khmer Move 持续提升服务品质",
+                rate_ph: "写下您的评价（例如：司机准时到达，搬运非常小心）...",
+                rate_btn: "提交评价",
+                faq_tag: "常见问题解答 (FAQ)",
+                faq_title: "关于预约货车与付款的常见疑问",
+                faq_q1: "为什么需要通过 KHQR 预付 15% 定金？",
+                faq_a1: "15% 预订定金用于 100% 锁定您的货车与预约时间，确保司机准时上门并杜绝虚假订单。",
+                faq_q2: "可以预约当天加急用车吗？",
+                faq_a2: "可以！金边市区内核实定金后，货车通常可在 30 至 45 分钟内到达装货地点。",
+                faq_q3: "搬运工会将家具搬进新房指定房间吗？",
+                faq_a3: "是的！专业搬运工会从旧居室内搬运装车，并在新居按您的要求摆放到位。",
+                faq_q4: "有防雨全封闭厢式货车吗？",
+                faq_a4: "有的，1.25T、2.5T、3.5T 和 5T 均提供 100% 防雨全封闭厢式货车及栏板货车可选。",
                 chk_title: "📦 搬家物品清单 (自动推荐车型)",
                 chk_rec_default: "推荐：1.25T ⭐",
                 chk_rec_med: "推荐：2.5T",
@@ -1928,7 +2085,8 @@
                 drv_submit: "提交司机入驻申请",
                 trk_tag: "实时订单状态查询",
                 trk_title: "追踪您的货车预订进度",
-                trk_subtitle: "输入您的预订编号（例如 #KM-268819）查看实时派车进度与司机联系方式",
+                trk_subtitle: "输入您的预订编号（例如 #KM-268819）或手机号码（例如 012 345 678）查看进度",
+                trk_input_ph: "#KM-XXXXXX 或 手机号码",
                 trk_search_btn: "立即查询",
                 trk_recent_lbl: "您的近期预订：",
                 trk_order_id_lbl: "预订编号 (Booking ID)：",
@@ -2432,8 +2590,11 @@
             }
         }
 
-        function switchTab(tabId) {
+        function switchTab(tabId, updateHash = true) {
             activeTabId = tabId;
+            if (updateHash && history.replaceState) {
+                history.replaceState(null, '', '#' + tabId);
+            }
             document.querySelectorAll('.tab-panel').forEach(p => { p.classList.add('hidden'); p.classList.remove('tab-panel-active'); });
             const activePanel = document.getElementById(tabId);
             if (activePanel) { activePanel.classList.remove('hidden'); activePanel.classList.add('tab-panel-active'); }
@@ -2564,7 +2725,52 @@
                 fee += 8;
                 labels.push(dict.addon_multistop_summary);
             }
+            if (document.getElementById('addon-cleaning')?.checked) {
+                fee += 25;
+                labels.push(dict.addon_cleaning_summary);
+            }
             return { fee, labels };
+        }
+
+        const PROMO_CODES = {
+            'KM10': { type: 'percent', value: 10, label: '10% OFF' },
+            'FIRST15': { type: 'percent', value: 15, label: '15% OFF (First Move)' },
+            'SAVE5': { type: 'fixed', value: 5, label: '$5.00 OFF' }
+        };
+        let activePromoCode = '';
+        let currentDiscountAmount = 0;
+
+        function applyQuickPromo(code) {
+            const inp = document.getElementById('calc-promo-input');
+            if (inp) inp.value = code;
+            applyPromoCode();
+        }
+
+        function applyPromoCode() {
+            const inp = document.getElementById('calc-promo-input');
+            const msgEl = document.getElementById('promo-status-msg');
+            const code = (inp?.value || '').trim().toUpperCase();
+            if (!msgEl) return;
+
+            if (!code) {
+                activePromoCode = '';
+                msgEl.classList.add('hidden');
+                calculateEstimate();
+                return;
+            }
+
+            const promo = PROMO_CODES[code];
+            msgEl.classList.remove('hidden', 'text-emerald-600', 'text-rose-600');
+            if (promo) {
+                activePromoCode = code;
+                msgEl.classList.add('text-emerald-600');
+                msgEl.textContent = `✅ បានអនុវត្តកូដ ${code} (${promo.label}) ដោយជោគជ័យ!`;
+            } else {
+                activePromoCode = '';
+                msgEl.classList.add('text-rose-600');
+                msgEl.textContent = '⚠️ លេខកូដមិនត្រឹមត្រូវទេ (សាកល្បង KM10 ឬ FIRST15)';
+            }
+            calculateEstimate();
         }
 
         function updateChecklistAndEstimate(autoSyncTruck = true) {
@@ -2620,7 +2826,14 @@
                 baseAndDistanceFee = localBase + extraKmFee;
             }
 
-            const total = +(baseAndDistanceFee + (helpersCount * 8) + (FLOOR_SURCHARGES[floorKey] || 0) + addons.fee).toFixed(2);
+            const subtotal = +(baseAndDistanceFee + (helpersCount * 8) + (FLOOR_SURCHARGES[floorKey] || 0) + addons.fee).toFixed(2);
+            let discount = 0;
+            if (activePromoCode && PROMO_CODES[activePromoCode]) {
+                const p = PROMO_CODES[activePromoCode];
+                discount = p.type === 'percent' ? +(subtotal * (p.value / 100)).toFixed(2) : Math.min(subtotal - 5, p.value);
+            }
+            currentDiscountAmount = Math.max(0, discount);
+            const total = Math.max(5, +(subtotal - currentDiscountAmount).toFixed(2));
             const deposit15 = +(total * 0.15).toFixed(2);
             const balance85 = +(total - deposit15).toFixed(2);
 
@@ -2857,9 +3070,9 @@
             feedback.classList.add('hidden');
 
             const fullMsg = [
-                '💬 KHMER MOVE — QUICK WEBSITE INQUIRY',
+                '💬 KHMER MOVE - QUICK MESSAGE',
                 '--------------------------------',
-                `👤 អ្នកផ្ញើ (Sender): ${sender}`,
+                `👤 អ្នកផ្ញើ (From): ${sender}`,
                 `📝 សារ (Message): ${text}`
             ].join('\n');
 
@@ -2867,17 +3080,16 @@
                 const res = await sendToTelegramBotApi(fullMsg);
                 feedback.classList.remove('hidden', 'bg-rose-500/20', 'text-rose-300', 'bg-emerald-500/20', 'text-emerald-300');
                 if (res && res.ok) {
-                    feedback.classList.add('bg-emerald-500/20', 'text-emerald-300', 'border', 'border-emerald-500/40');
-                    feedback.textContent = '✅ សាររបស់អ្នកត្រូវបានផ្ញើចូល Telegram Bot (@ChingToEz) រួចរាល់!';
+                    feedback.classList.add('bg-emerald-500/20', 'text-emerald-300', 'border', 'border-emerald-500/30');
+                    feedback.textContent = '✅ សាររបស់អ្នកត្រូវបានផ្ញើទៅកាន់ Telegram Bot (@ChingToEz) ដោយជោគជ័យ!';
                     document.getElementById('quick-tg-text').value = '';
                 } else {
-                    feedback.classList.add('bg-rose-500/20', 'text-rose-300', 'border', 'border-rose-500/40');
-                    feedback.textContent = `⚠️ មិនអាចផ្ញើសារបានទេ៖ ${res?.description || 'សូមទាក់ទង @ChingToEz ផ្ទាល់'}`;
+                    throw new Error(res?.description || 'Failed');
                 }
             } catch (err) {
-                feedback.classList.remove('hidden');
-                feedback.classList.add('bg-rose-500/20', 'text-rose-300', 'border', 'border-rose-500/40');
-                feedback.textContent = '⚠️ មានបញ្ហាអ៊ីនធឺណិត សូមចុច @ChingToEz ខាងលើដើម្បីឆាតផ្ទាល់។';
+                feedback.classList.remove('hidden', 'bg-emerald-500/20', 'text-emerald-300');
+                feedback.classList.add('bg-rose-500/20', 'text-rose-300', 'border', 'border-rose-500/30');
+                feedback.innerHTML = `⚠️ មិនអាចផ្ញើអូតូបាន សូមចុច <a href="https://t.me/ChingToEz?text=${encodeURIComponent(fullMsg)}" target="_blank" rel="noopener noreferrer" class="underline font-extrabold text-white">ផ្ញើតាម Telegram ផ្ទាល់</a>`;
             } finally {
                 btn.disabled = false;
                 btn.innerHTML = origBtnHtml;
@@ -2886,13 +3098,8 @@
 
         async function handleBookingSubmit(event) {
             event.preventDefault();
-            const submitBtn = document.getElementById('book-submit-btn');
-            const origSubmitHtml = submitBtn ? submitBtn.innerHTML : '';
-            if (submitBtn) {
-                submitBtn.disabled = true;
-                submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-lg"></i> <span>កំពុងរៀបចំវិក្កយបត្រ...</span>';
-            }
             const dict = translations[currentLang] || translations.km;
+
             const name = document.getElementById('book-name').value.trim();
             const phone = document.getElementById('book-phone').value.trim();
             const pickup = document.getElementById('book-pickup').value.trim();
@@ -2901,23 +3108,44 @@
             const mapLink = document.getElementById('book-map').value.trim();
             const notes = document.getElementById('book-notes').value.trim();
 
-            const truckCode = document.getElementById('calc-truck').value;
             const truckSelect = document.getElementById('calc-truck');
-            const truckLabel = truckSelect.options[truckSelect.selectedIndex]?.text || truckCode;
-            const helpers = document.getElementById('calc-helpers').value;
+            const truckCode = truckSelect.value;
+            const truckText = truckSelect.options[truckSelect.selectedIndex].text;
+            const helpersCount = document.getElementById('calc-helpers').value;
             const floorSelect = document.getElementById('calc-floor');
-            const floorText = floorSelect.options[floorSelect.selectedIndex]?.text || '';
-            const selectedItems = getSelectedChecklistLabels();
+            const floorText = floorSelect.options[floorSelect.selectedIndex].text;
             const addons = getSelectedAddons();
+            const selectedItems = getSelectedChecklistLabels();
 
-            let routeScopeText = `Phnom Penh (${document.getElementById('calc-km').value} km)`;
+            let routeSummary = '';
             if (routeMode === 'province') {
                 const provSelect = document.getElementById('calc-province-select');
-                routeScopeText = `Provincial: ${provSelect.options[provSelect.selectedIndex]?.text || ''}`;
+                routeSummary = `Provincial: ${provSelect.options[provSelect.selectedIndex].text}`;
+            } else {
+                const kmVal = parseFloat(document.getElementById('calc-km').value) || 8;
+                routeSummary = `Phnom Penh Local (~${kmVal.toFixed(1)} km)`;
             }
 
             const bookingId = generateBookingId();
             latestBookingId = bookingId;
+
+            const khrAmount = Math.round(currentEstDeposit * CONFIG.EXCHANGE_RATE_KHR).toLocaleString('en-US');
+
+            document.getElementById('khqr-real-img').src = CONFIG.KHQR_IMAGE_SRC;
+            document.getElementById('khqr-account-label').textContent = CONFIG.KHQR_ACCOUNT_NAME;
+            document.getElementById('modal-khqr-usd').textContent = `$${currentEstDeposit.toFixed(2)}`;
+            document.getElementById('modal-khqr-khr').textContent = `(≈ ${khrAmount} ៛)`;
+            document.getElementById('slip-upload-status').classList.add('hidden');
+            document.getElementById('slip-photo-upload').value = '';
+
+            document.getElementById('slip-booking-id').textContent = bookingId;
+            document.getElementById('slip-customer').textContent = `${name} (${phone})`;
+            document.getElementById('slip-route').textContent = `${pickup} → ${dropoff}`;
+            document.getElementById('slip-truck').textContent = `${truckCode} + ${helpersCount} Helper(s)`;
+            document.getElementById('slip-datetime').textContent = datetime.replace('T', ' ');
+            document.getElementById('slip-total').textContent = `$${currentEstTotal.toFixed(2)}`;
+            document.getElementById('slip-deposit').textContent = `$${currentEstDeposit.toFixed(2)}`;
+            document.getElementById('slip-balance').textContent = `$${currentEstBalance.toFixed(2)}`;
 
             const orderRecord = {
                 id: bookingId,
@@ -2926,11 +3154,13 @@
                 pickup,
                 dropoff,
                 truckCode,
-                helpers,
-                datetime,
+                helpers: parseInt(helpersCount, 10) || 0,
+                datetime: datetime.replace('T', ' '),
                 total: currentEstTotal,
                 deposit15: currentEstDeposit,
                 balance85: currentEstBalance,
+                promoCode: activePromoCode,
+                discountAmount: currentDiscountAmount,
                 mapLink,
                 status: 'pending_deposit',
                 driverInfo: ''
@@ -2939,308 +3169,605 @@
             saveOrderRecord(orderRecord);
             document.getElementById('tracker-code-input').value = bookingId;
 
-            const lines = [
-                `🚚 KHMER MOVE — NEW BOOKING (${bookingId})`,
+            const adminMsgLines = [
+                '🚚 KHMER MOVE - NEW BOOKING (ADMIN)',
                 '--------------------------------',
-                `👤 ឈ្មោះអតិថិជន (Name): ${name}`,
+                `🆔 Booking ID: ${bookingId}`,
+                `👤 ឈ្មោះភ្ញៀវ (Name): ${name}`,
                 `📞 លេខទូរស័ព្ទ (Phone): ${phone}`,
-                `🗺️ តំបន់ (Zone): ${routeScopeText}`,
                 `📍 ចំណុចលើក (Pickup): ${pickup}`,
                 `🏁 គោលដៅ (Drop-off): ${dropoff}`,
-                `🕒 ថ្ងៃ & ម៉ោង (Schedule): ${datetime}`,
-                `🚛 ប្រភេទឡាន (Truck): ${truckLabel}`,
-                `👷 កម្មករ (Helpers): ${helpers} នាក់`,
-                `🏢 ជាន់ / ជណ្តើរយន្ត (Floor): ${floorText}`
-            ];
-            if (addons.labels.length > 0) lines.push(`✨ សេវាកម្មបន្ថែម (Add-ons): ${addons.labels.join(', ')}`);
-            if (selectedItems.length > 0) lines.push(`📦 សម្ភារៈ (Checklist): ${selectedItems.join(', ')}`);
-            if (mapLink) lines.push(`🗺️ Map Link: ${mapLink}`);
-            if (notes) lines.push(`📝 ចំណាំ (Notes): ${notes}`);
-            lines.push('--------------------------------');
-            lines.push(`💵 តម្លៃសរុប (100% Total): $${currentEstTotal.toFixed(2)}`);
-            lines.push(`💳 ប្រាក់កក់ KHQR (15% Deposit): $${currentEstDeposit.toFixed(2)} (≈ ${Math.round(currentEstDeposit * CONFIG.EXCHANGE_RATE_KHR).toLocaleString()} ៛)`);
-            lines.push(`💰 ប្រាក់បង់ពេលដល់ (85% Balance): $${currentEstBalance.toFixed(2)}`);
-            lines.push('✅ ស្ថានភាព៖ រង់ចាំផ្ទៀងផ្ទាត់វិក្កយបត្រ 15% KHQR');
-
-            const driverLines = [
-                `🚛 ការងារដឹកជញ្ជូនថ្មី (NEW DISPATCH JOB)`,
-                `🆔 កូដការងារ៖ ${bookingId} (បង់កក់ 15% រួចរាល់ ✅)`,
+                `🛣️ ប្រភេទផ្លូវ (Zone): ${routeSummary}`,
+                `🚛 ប្រភេទឡាន (Truck): ${truckText}`,
+                `👷 កម្មករជួយលើក (Helpers): ${helpersCount} នាក់`,
+                `🏢 ជាន់ / ជណ្តើរយន្ត: ${floorText}`,
+                addons.labels.length > 0 ? `➕ សេវាបន្ថែម (Add-ons): ${addons.labels.join(', ')}` : '',
+                activePromoCode ? `🎟️ Promo Code: ${activePromoCode} (-$${currentDiscountAmount.toFixed(2)})` : '',
+                `🕒 ថ្ងៃ និងម៉ោង (Schedule): ${datetime.replace('T', ' ')}`,
+                `💰 តម្លៃសរុប (100%): $${currentEstTotal.toFixed(2)}`,
+                `💳 ប្រាក់កក់ KHQR (15%): $${currentEstDeposit.toFixed(2)} (≈ ${khrAmount} ៛)`,
+                `💵 បង់ពេលដល់គោលដៅ (85%): $${currentEstBalance.toFixed(2)}`,
+                selectedItems.length > 0 ? `📦 សម្ភារៈ (Checklist): ${selectedItems.join(', ')}` : '',
+                mapLink ? `🗺️ ផែនទី (Map): ${mapLink}` : '',
+                notes ? `📝 បញ្ជាក់បន្ថែម: ${notes}` : '',
                 '--------------------------------',
-                `🗺️ តំបន់៖ ${routeScopeText}`,
-                `📍 ចំណុចលើក៖ ${pickup}`,
-                `🏁 គោលដៅ៖ ${dropoff}`,
-                `🕒 ថ្ងៃ & ម៉ោង៖ ${datetime}`,
-                `🚛 ប្រភេទឡាន៖ ${truckLabel}`,
-                `👷 កម្មករ៖ ${helpers} នាក់`,
-                `🏢 ជាន់ / ជណ្តើរយន្ត៖ ${floorText}`
-            ];
-            if (addons.labels.length > 0) driverLines.push(`✨ សេវាកម្មបន្ថែម៖ ${addons.labels.join(', ')}`);
-            if (selectedItems.length > 0) driverLines.push(`📦 សម្ភារៈ៖ ${selectedItems.join(', ')}`);
-            if (notes) driverLines.push(`📝 ចំណាំ៖ ${notes}`);
-            if (mapLink) driverLines.push(`🗺️ ផែនទីផ្លូវ៖ ${mapLink}`);
-            driverLines.push('--------------------------------');
-            driverLines.push(`💵 ប្រាក់ប្រមូលពីភ្ញៀវពេលដល់ (85% Balance)៖ $${currentEstBalance.toFixed(2)}`);
-            driverLines.push(`👉 ចុចប៊ូតុងខាងក្រោមដើម្បីទទួលការងារ (Bot នឹងផ្ញើលេខភ្ញៀវចូលឆាតផ្ទាល់ខ្លួនភ្លាមៗ)`);
+                '✅ បញ្ជាក់៖ ភ្ញៀវបានយល់ព្រមកក់ 15% តាម KHQR រួចរាល់។'
+            ].filter(Boolean);
 
-            latestModalMessage = lines.join('\n');
-            latestDriverDispatchMessage = driverLines.join('\n');
+            const driverMsgLines = [
+                '🚛 ការងារដឹកទំនិញថ្មី (KHMER MOVE DISPATCH)',
+                '--------------------------------',
+                `🆔 កូដការងារ: ${bookingId}`,
+                `📍 ចំណុចលើក (Pickup): ${pickup}`,
+                `🏁 គោលដៅ (Drop-off): ${dropoff}`,
+                `🛣️ ប្រភេទផ្លូវ: ${routeSummary}`,
+                `🚛 ប្រភេទឡានត្រូវការ: ${truckText}`,
+                `👷 កម្មករជួយលើក: ${helpersCount} នាក់`,
+                `🏢 ជាន់ / ជណ្តើរយន្ត: ${floorText}`,
+                addons.labels.length > 0 ? `➕ សេវាបន្ថែម: ${addons.labels.join(', ')}` : '',
+                `🕒 ថ្ងៃ និងម៉ោង: ${datetime.replace('T', ' ')}`,
+                `💵 ប្រាក់ប្រមូលពីភ្ញៀវពេលដល់ (85%): $${currentEstBalance.toFixed(2)}`,
+                selectedItems.length > 0 ? `📦 សម្ភារៈ: ${selectedItems.join(', ')}` : '',
+                mapLink ? `🗺️ ផែនទី: ${mapLink}` : '',
+                notes ? `📝 ចំណាំ: ${notes}` : '',
+                '--------------------------------',
+                '🔒 លេខទូរស័ព្ទភ្ញៀវត្រូវបានការពារ — តៃកុងដែលទំនេរ សូមចុចទទួលការងារខាងក្រោម ឬឆាតមក Admin (@ChingToEz)!'
+            ].filter(Boolean);
 
-            document.getElementById('slip-booking-id').textContent = bookingId;
-            document.getElementById('slip-customer').textContent = `${name} (${phone})`;
-            document.getElementById('slip-route').textContent = `${pickup} → ${dropoff}`;
-            document.getElementById('slip-truck').textContent = `${truckCode} + ${helpers} Helper(s)`;
-            document.getElementById('slip-datetime').textContent = datetime.replace('T', ' ');
-            document.getElementById('slip-total').textContent = `$${currentEstTotal.toFixed(2)}`;
-            document.getElementById('slip-deposit').textContent = `$${currentEstDeposit.toFixed(2)}`;
-            document.getElementById('slip-balance').textContent = `$${currentEstBalance.toFixed(2)}`;
+            latestModalMessage = adminMsgLines.join('\n');
+            latestDriverDispatchMessage = driverMsgLines.join('\n');
+            document.getElementById('modal-dynamic-desc').textContent = dict.modal_desc;
+            document.getElementById('modal-khqr-card').classList.remove('hidden');
+            document.getElementById('booking-receipt-slip').classList.remove('hidden');
+            document.getElementById('modal-telegram-link').href = `https://t.me/ChingToEz?text=${encodeURIComponent(latestModalMessage)}`;
 
-            const khrAmount = Math.round(currentEstDeposit * CONFIG.EXCHANGE_RATE_KHR).toLocaleString();
-            document.getElementById('modal-khqr-usd').textContent = `$${currentEstDeposit.toFixed(2)}`;
-            document.getElementById('modal-khqr-khr').textContent = `(≈ ${khrAmount} ៛)`;
-            document.getElementById('khqr-account-label').textContent = CONFIG.KHQR_ACCOUNT_NAME;
-            document.getElementById('khqr-real-img').src = CONFIG.KHQR_IMAGE_SRC;
-
-            const slipStatus = document.getElementById('slip-upload-status');
-            if (slipStatus) slipStatus.classList.add('hidden');
-            const slipInput = document.getElementById('slip-photo-upload');
-            if (slipInput) slipInput.value = '';
-
-            openActionModal(dict.modal_desc, true);
+            openModal();
 
             updateModalTelegramStatus('sending');
             try {
-                const botRes = await sendToTelegramBotApi(latestModalMessage, latestDriverDispatchMessage, orderRecord);
-                updateModalTelegramStatus(botRes && botRes.ok ? 'success' : 'error', botRes?.description);
+                const tgRes = await sendToTelegramBotApi(latestModalMessage, latestDriverDispatchMessage, orderRecord);
+                updateModalTelegramStatus(tgRes && tgRes.ok ? 'success' : 'error', tgRes?.description);
+                startApprovalPolling(bookingId);
             } catch (err) {
                 updateModalTelegramStatus('error', 'Network Error');
-            } finally {
-                if (submitBtn) {
-                    submitBtn.disabled = false;
-                    submitBtn.innerHTML = origSubmitHtml;
-                }
             }
         }
 
         async function handleDriverSubmit(event) {
             event.preventDefault();
-            const submitBtn = document.getElementById('drv-submit-btn');
-            const origSubmitHtml = submitBtn ? submitBtn.innerHTML : '';
-            if (submitBtn) {
-                submitBtn.disabled = true;
-                submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-lg"></i> <span>កំពុងបញ្ជូន...</span>';
-            }
             const dict = translations[currentLang] || translations.km;
+
             const name = document.getElementById('drv-name').value.trim();
             const phone = document.getElementById('drv-phone').value.trim();
             const truck = document.getElementById('drv-truck').value;
             const plate = document.getElementById('drv-plate').value.trim();
             const area = document.getElementById('drv-area').value.trim();
 
-            latestBookingId = '#DRV-' + Math.floor(1000 + Math.random() * 9000);
-            latestDriverDispatchMessage = '';
-            latestOrderDetails = null;
-            latestModalMessage = [
-                `🚛 KHMER MOVE — DRIVER REGISTRATION (${latestBookingId})`,
+            const msgLines = [
+                '🤝 KHMER MOVE - DRIVER PARTNER APPLICATION',
                 '--------------------------------',
-                `👤 ឈ្មោះម្ចាស់ឡាន (Driver): ${name}`,
+                `👤 ឈ្មោះម្ចាស់ឡាន (Name): ${name}`,
                 `📞 លេខទូរស័ព្ទ (Phone): ${phone}`,
-                `🚚 ប្រភេទឡាន (Truck): ${truck}`,
+                `🚛 ប្រភេទឡាន (Truck): ${truck}`,
                 `🔢 ស្លាកលេខ (Plate): ${plate}`,
                 `📍 តំបន់ប្រតិបត្តិការ (Area): ${area}`,
-                '✅ យល់ព្រមចុះឈ្មោះជាដៃគូ Khmer Move ដោយឥតគិតថ្លៃ 100%'
-            ].join('\n');
+                '--------------------------------',
+                '✅ បញ្ជាក់៖ យល់ព្រមចុះឈ្មោះជាដៃគូដឹកជញ្ជូនជាមួយ Khmer Move (100% Free Registration)។'
+            ];
 
-            openActionModal(dict.modal_driver_desc, false);
+            latestModalMessage = msgLines.join('\n');
+            document.getElementById('modal-dynamic-desc').textContent = dict.modal_driver_desc;
+            document.getElementById('modal-khqr-card').classList.add('hidden');
+            document.getElementById('booking-receipt-slip').classList.add('hidden');
+            document.getElementById('modal-telegram-link').href = `https://t.me/ChingToEz?text=${encodeURIComponent(latestModalMessage)}`;
+
+            openModal();
 
             updateModalTelegramStatus('sending');
             try {
-                const botRes = await sendToTelegramBotApi(latestModalMessage);
-                updateModalTelegramStatus(botRes && botRes.ok ? 'success' : 'error', botRes?.description);
+                const tgRes = await sendToTelegramBotApi(latestModalMessage);
+                updateModalTelegramStatus(tgRes && tgRes.ok ? 'success' : 'error', tgRes?.description);
             } catch (err) {
                 updateModalTelegramStatus('error', 'Network Error');
-            } finally {
-                if (submitBtn) {
-                    submitBtn.disabled = false;
-                    submitBtn.innerHTML = origSubmitHtml;
+            }
+        }
+
+        function setStepVisual(stepNum, state) {
+            const card = document.getElementById(`trk-step-${stepNum}-card`);
+            const icon = document.getElementById(`trk-step-${stepNum}-icon`);
+            if (!card || !icon) return;
+
+            if (state === 'done') {
+                card.className = 'p-4 rounded-2xl border-2 border-emerald-500 bg-emerald-50/60 transition-all';
+                icon.className = 'w-6 h-6 rounded-full bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center';
+                icon.textContent = '✓';
+            } else if (state === 'active') {
+                card.className = 'p-4 rounded-2xl border-2 border-brand-500 bg-brand-50/80 transition-all shadow-sm';
+                icon.className = 'w-6 h-6 rounded-full bg-brand-500 text-white text-xs font-extrabold flex items-center justify-center animate-pulse';
+                icon.textContent = String(stepNum);
+            } else {
+                card.className = 'p-4 rounded-2xl border border-slate-200 bg-slate-50 opacity-65 transition-all';
+                icon.className = 'w-6 h-6 rounded-full bg-slate-300 text-white text-xs font-extrabold flex items-center justify-center';
+                icon.textContent = String(stepNum);
+            }
+        }
+
+        async function lookupOrderStatus(showAlertIfMissing = false) {
+            const rawInput = (document.getElementById('tracker-code-input').value || '').trim();
+            const isPhoneQuery = /^[0-9+\s\-]{7,20}$/.test(rawInput) && !rawInput.toUpperCase().includes('KM');
+
+            let order = null;
+            let cleanCode = '';
+
+            // 1. Search by Phone Number if user enters phone digits
+            if (isPhoneQuery) {
+                const cleanDigits = rawInput.replace(/[^0-9]/g, '').slice(-8);
+                try {
+                    const existing = JSON.parse(localStorage.getItem('khmer_move_orders') || '[]');
+                    const localMatches = existing.filter(o => (o.phone || '').replace(/[^0-9]/g, '').endsWith(cleanDigits));
+                    if (localMatches.length > 0) {
+                        order = localMatches[0];
+                    }
+                } catch (e) {}
+
+                if (CONFIG.API_PROXY_URL) {
+                    try {
+                        const res = await fetch(`${CONFIG.API_PROXY_URL}?phone=${encodeURIComponent(rawInput)}`);
+                        const data = await res.json();
+                        if (data && data.ok && Array.isArray(data.orders) && data.orders.length > 0) {
+                            data.orders.forEach(o => saveOrderRecord(o));
+                            order = data.orders[0];
+                        }
+                    } catch (e) {}
+                }
+
+                if (order) {
+                    cleanCode = order.id;
+                    document.getElementById('tracker-code-input').value = cleanCode;
+                } else {
+                    if (showAlertIfMissing) {
+                        alert(`រកមិនឃើញប្រវត្តិកក់ឡានសម្រាប់លេខទូរស័ព្ទ ${rawInput} ទេ។ សូមពិនិត្យលេខម្តងទៀត ឬឆាតទៅ @ChingToEz!`);
+                    }
+                    return;
+                }
+            } else {
+                cleanCode = rawInput.toUpperCase();
+                if (cleanCode && !cleanCode.startsWith('#')) cleanCode = '#' + cleanCode;
+                if (!cleanCode) cleanCode = '#KM-268819';
+
+                try {
+                    const existing = JSON.parse(localStorage.getItem('khmer_move_orders') || '[]');
+                    order = existing.find(o => o.id === cleanCode);
+                } catch (e) {}
+            }
+
+            const manageActions = document.getElementById('order-manage-actions');
+
+            if (order) {
+                document.getElementById('trk-display-id').textContent = order.id;
+                document.getElementById('trk-display-route').textContent = `${order.pickup} → ${order.dropoff} (${order.truckCode})`;
+                document.getElementById('trk-display-money').textContent = `$${Number(order.deposit15).toFixed(2)} Deposit / $${Number(order.balance85).toFixed(2)} Balance`;
+                if (manageActions) manageActions.classList.remove('hidden');
+
+                let st = order.status || 'pending_deposit';
+                let liveDriverInfo = order.driverInfo || '';
+
+                if (CONFIG.API_PROXY_URL) {
+                    try {
+                        const res = await fetch(`${CONFIG.API_PROXY_URL}?check=${encodeURIComponent(cleanCode)}`);
+                        const data = await res.json();
+                        if (data && data.found) {
+                            st = data.status || st;
+                            liveDriverInfo = data.driverInfo || liveDriverInfo;
+                            updateOrderStatusInStorage(cleanCode, st, liveDriverInfo);
+                        }
+                    } catch (e) {}
+                }
+
+                if (st === 'completed') {
+                    setStepVisual(1, 'done');
+                    setStepVisual(2, 'done');
+                    setStepVisual(3, 'done');
+                    setStepVisual(4, 'done');
+                    document.getElementById('trk-s2-desc').textContent = '✅ Admin បានផ្ទៀងផ្ទាត់ប្រាក់កក់ 15% រួចរាល់';
+                    document.getElementById('trk-s3-desc').textContent = liveDriverInfo ? `${liveDriverInfo} (បានបញ្ចប់)` : '✅ តៃកុងបានដឹកជញ្ជូនរួចរាល់';
+                    document.getElementById('trk-s4-desc').textContent = '🎉 ការដឹកជញ្ជូនដល់គោលដៅជោគជ័យ 100%! សូមអរគុណ។';
+                } else if (st === 'driver_assigned') {
+                    setStepVisual(1, 'done');
+                    setStepVisual(2, 'done');
+                    setStepVisual(3, 'active');
+                    setStepVisual(4, 'pending');
+                    document.getElementById('trk-s2-desc').textContent = '✅ Admin បានផ្ទៀងផ្ទាត់ប្រាក់កក់ 15% រួចរាល់';
+                    document.getElementById('trk-s3-desc').textContent = liveDriverInfo
+                        ? `${liveDriverInfo} — កំពុងធ្វើដំណើរទៅចំណុចលើកអីវ៉ាន់!`
+                        : '🚛 តៃកុងបានទទួលការងារ និងកំពុងធ្វើដំណើរទៅលើកអីវ៉ាន់!';
+                    document.getElementById('trk-s4-desc').textContent = 'បង់ប្រាក់នៅសល់ 85% ជូនតៃកុងឡានពេលដល់គោលដៅ';
+                } else if (st === 'verified') {
+                    setStepVisual(1, 'done');
+                    setStepVisual(2, 'done');
+                    setStepVisual(3, 'active');
+                    setStepVisual(4, 'pending');
+                    document.getElementById('trk-s2-desc').textContent = '✅ Admin បានផ្ទៀងផ្ទាត់ប្រាក់កក់ 15% រួចរាល់';
+                    document.getElementById('trk-s3-desc').textContent = 'កំពុងបញ្ជូនព័ត៌មានទៅក្រុមតៃកុង (@khmermove125) ដើម្បីទទួលជើងដឹក...';
+                    document.getElementById('trk-s4-desc').textContent = 'បង់ប្រាក់នៅសល់ 85% ជូនតៃកុងឡានពេលដល់គោលដៅ';
+                } else if (st === 'slip_submitted') {
+                    setStepVisual(1, 'done');
+                    setStepVisual(2, 'active');
+                    setStepVisual(3, 'pending');
+                    setStepVisual(4, 'pending');
+                    document.getElementById('trk-s2-desc').textContent = '⏳ បានបញ្ជូនវិក្កយបត្រ — កំពុងរង់ចាំ Admin ផ្ទៀងផ្ទាត់ទឹកប្រាក់';
+                    document.getElementById('trk-s3-desc').textContent = 'នឹងចាត់តាំងតៃកុងភ្លាមៗបន្ទាប់ពី Admin ចុច Verify';
+                    document.getElementById('trk-s4-desc').textContent = 'បង់ប្រាក់នៅសល់ 85% ជូនតៃកុងឡានពេលដល់គោលដៅ';
+                } else {
+                    setStepVisual(1, 'done');
+                    setStepVisual(2, 'active');
+                    setStepVisual(3, 'pending');
+                    setStepVisual(4, 'pending');
+                    document.getElementById('trk-s2-desc').textContent = '⚠️ កំពុងរង់ចាំការបង់ប្រាក់កក់ 15% KHQR និង Upload Slip';
+                    document.getElementById('trk-s3-desc').textContent = 'នឹងចាត់តាំងតៃកុងភ្លាមៗបន្ទាប់ពីទទួលបានប្រាក់កក់ 15%';
+                    document.getElementById('trk-s4-desc').textContent = 'បង់ប្រាក់នៅសល់ 85% ជូនតៃកុងឡានពេលដល់គោលដៅ';
+                }
+                initRatingWidgetFor(order, st);
+                initOrderChatFor(cleanCode);
+            } else if (cleanCode === '#KM-268819') {
+                if (manageActions) manageActions.classList.add('hidden');
+                document.getElementById('trk-display-id').textContent = '#KM-268819 (Sample)';
+                document.getElementById('trk-display-route').textContent = 'Toul Kork → BKK1 (1.25T Porter)';
+                document.getElementById('trk-display-money').textContent = '$5.40 Paid / $30.60 Balance';
+                setStepVisual(1, 'done');
+                setStepVisual(2, 'done');
+                setStepVisual(3, 'active');
+                setStepVisual(4, 'pending');
+                document.getElementById('trk-s2-desc').textContent = 'បានទទួលប្រាក់កក់ KHQR និងចាក់សោរម៉ោងឡាន';
+                document.getElementById('trk-s3-desc').textContent = 'តៃកុង៖ បង សុខា (PP 2B-8899 · 012 888 999)';
+                initOrderChatFor(cleanCode);
+            } else {
+                // Check D1 directly by Booking ID even if user cleared browser cache or switched phones
+                if (CONFIG.API_PROXY_URL) {
+                    try {
+                        const res = await fetch(`${CONFIG.API_PROXY_URL}?check=${encodeURIComponent(cleanCode)}`);
+                        const data = await res.json();
+                        if (data && data.found) {
+                            const restoredOrder = data.order || {
+                                id: cleanCode,
+                                name: '',
+                                phone: '',
+                                pickup: 'Phnom Penh',
+                                dropoff: 'Destination',
+                                truckCode: '1.25T',
+                                helpers: 0,
+                                datetime: '',
+                                total: 0,
+                                deposit15: 0,
+                                balance85: 0,
+                                status: data.status || 'verified',
+                                driverInfo: data.driverInfo || ''
+                            };
+                            saveOrderRecord(restoredOrder);
+                            lookupOrderStatus(false);
+                            return;
+                        }
+                    } catch (e) {}
+                }
+
+                if (showAlertIfMissing) {
+                    alert(`រកមិនឃើញលេខកូដកក់ ${cleanCode} ទេ។ សូមពិនិត្យលេខកូដ ឬវាយលេខទូរស័ព្ទរបស់អ្នកដើម្បីស្វែងរក!`);
                 }
             }
         }
 
-        function openActionModal(descText, showKhqrAndSlip) {
-            document.getElementById('modal-dynamic-desc').textContent = descText;
-            const khqrCard = document.getElementById('modal-khqr-card');
-            const receiptSlip = document.getElementById('booking-receipt-slip');
-            const pngBtn = document.getElementById('btn-download-slip');
-            const shareBtn = document.getElementById('btn-share-slip');
+        let selectedRatingStars = 5;
+        let currentTrackedOrder = null;
 
-            if (showKhqrAndSlip) {
-                khqrCard.classList.remove('hidden');
-                receiptSlip.classList.remove('hidden');
-                pngBtn.classList.remove('hidden');
-                if (shareBtn) shareBtn.classList.remove('hidden');
-            } else {
-                khqrCard.classList.add('hidden');
-                receiptSlip.classList.add('hidden');
-                pngBtn.classList.add('hidden');
-                if (shareBtn) shareBtn.classList.add('hidden');
-            }
-
-            document.getElementById('modal-telegram-link').href = `https://t.me/ChingToEz?text=${encodeURIComponent(latestModalMessage)}`;
-            const modal = document.getElementById('action-modal');
-            modal.classList.remove('hidden');
-            modal.classList.add('flex');
-        }
-
-        function closeModal() {
-            const modal = document.getElementById('action-modal');
-            modal.classList.add('hidden');
-            modal.classList.remove('flex');
-            if (approvalPollTimer) {
-                clearInterval(approvalPollTimer);
-                approvalPollTimer = null;
-            }
-            if (latestBookingId && latestBookingId.startsWith('#KM-')) {
-                document.getElementById('tracker-code-input').value = latestBookingId;
-                switchTab('tab-about');
-            }
-        }
-
-        function copyDepositAmount() {
-            const amt = currentEstDeposit.toFixed(2);
-            const btn = document.getElementById('btn-copy-amount');
-            const orig = btn.innerHTML;
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(amt).then(() => {
-                    btn.innerHTML = `<i class="fa-solid fa-check"></i> <span>Copied $${amt}!</span>`;
-                    setTimeout(() => { btn.innerHTML = orig; }, 1800);
-                });
-            }
-        }
-
-        function copyModalText() {
-            const btn = document.getElementById('modal-copy-btn');
-            const orig = btn.innerHTML;
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(latestModalMessage).then(() => {
-                    btn.innerHTML = '<i class="fa-solid fa-check text-emerald-600"></i> <span>Copied!</span>';
-                    setTimeout(() => { btn.innerHTML = orig; }, 1800);
-                });
-            }
-        }
-
-        async function downloadReceiptSlipPng() {
-            const slipEl = document.getElementById('booking-receipt-slip');
-            const btn = document.getElementById('btn-download-slip');
-            if (!slipEl || typeof html2canvas === 'undefined') return;
-            const orig = btn.innerHTML;
-            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Saving...</span>';
-            try {
-                const canvas = await html2canvas(slipEl, { scale: 2, backgroundColor: '#0F172A' });
-                const link = document.createElement('a');
-                link.download = `KhmerMove-${latestBookingId.replace('#', '')}.png`;
-                link.href = canvas.toDataURL('image/png');
-                link.click();
-            } finally {
-                btn.innerHTML = orig;
-            }
-        }
-
-        async function shareReceiptSlipPng() {
-            const slipEl = document.getElementById('booking-receipt-slip');
-            const btn = document.getElementById('btn-share-slip');
-            if (!slipEl || typeof html2canvas === 'undefined') return;
-            const orig = btn.innerHTML;
-            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Sharing...</span>';
-            try {
-                const canvas = await html2canvas(slipEl, { scale: 2, backgroundColor: '#0F172A' });
-                canvas.toBlob(async (blob) => {
-                    try {
-                        const fileName = `KhmerMove-${latestBookingId.replace('#', '')}.png`;
-                        const file = new File([blob], fileName, { type: 'image/png' });
-                        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                            await navigator.share({
-                                files: [file],
-                                title: `Khmer Move ${latestBookingId}`,
-                                text: `Khmer Move Booking Slip ${latestBookingId}`
-                            });
-                        } else {
-                            downloadReceiptSlipPng();
-                        }
-                    } catch (e) {} finally {
-                        btn.innerHTML = orig;
-                    }
-                }, 'image/png');
-            } catch (err) {
-                btn.innerHTML = orig;
-            }
-        }
-
-        let deferredInstallPrompt = null;
-        window.addEventListener('beforeinstallprompt', (e) => {
-            e.preventDefault();
-            deferredInstallPrompt = e;
-            const btn = document.getElementById('pwa-install-btn');
-            if (btn) {
-                btn.classList.remove('hidden');
-                btn.classList.add('inline-flex');
-            }
-        });
-
-        async function triggerPwaInstall() {
-            if (!deferredInstallPrompt) return;
-            deferredInstallPrompt.prompt();
-            await deferredInstallPrompt.userChoice;
-            deferredInstallPrompt = null;
-            const btn = document.getElementById('pwa-install-btn');
-            if (btn) {
-                btn.classList.add('hidden');
-                btn.classList.remove('inline-flex');
-            }
-        }
-
-        window.addEventListener('appinstalled', () => {
-            deferredInstallPrompt = null;
-            const btn = document.getElementById('pwa-install-btn');
-            if (btn) btn.classList.add('hidden');
-        });
-
-        if ('serviceWorker' in navigator) {
-            window.addEventListener('load', () => {
-                navigator.serviceWorker.register('/sw.js').catch(() => {});
+        function setRatingStars(count) {
+            selectedRatingStars = count;
+            document.querySelectorAll('.rate-star-btn').forEach(btn => {
+                const s = parseInt(btn.getAttribute('data-star') || '0', 10);
+                btn.className = s <= count
+                    ? 'rate-star-btn cursor-pointer hover:scale-110 transition-transform text-amber-400'
+                    : 'rate-star-btn cursor-pointer hover:scale-110 transition-transform text-slate-300';
             });
         }
 
-        function copyTrackerBookingId() {
-            const idText = document.getElementById('trk-display-id')?.textContent?.trim() || '';
-            const btn = document.getElementById('trk-copy-id-btn');
-            if (!idText || !btn) return;
-            const orig = btn.innerHTML;
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(idText).then(() => {
-                    btn.innerHTML = '<i class="fa-solid fa-check text-emerald-600"></i> Copied!';
-                    setTimeout(() => { btn.innerHTML = orig; }, 1600);
+        function initRatingWidgetFor(order, status) {
+            currentTrackedOrder = order;
+            const card = document.getElementById('order-rating-card');
+            const formRow = document.getElementById('rate-form-row');
+            const fbMsg = document.getElementById('rate-feedback-msg');
+            if (!card) return;
+
+            if (['driver_assigned', 'completed'].includes(status)) {
+                card.classList.remove('hidden');
+                if (order.rating && order.rating > 0) {
+                    setRatingStars(order.rating);
+                    if (formRow) formRow.classList.add('hidden');
+                    if (fbMsg) {
+                        fbMsg.classList.remove('hidden');
+                        fbMsg.textContent = `✅ អរគុណសម្រាប់ការវាយតម្លៃ ${order.rating}/5 ផ្កាយ! ${order.reviewText ? `("${order.reviewText}")` : ''}`;
+                    }
+                } else {
+                    setRatingStars(5);
+                    if (formRow) formRow.classList.remove('hidden');
+                    if (fbMsg) fbMsg.classList.add('hidden');
+                }
+            } else {
+                card.classList.add('hidden');
+            }
+        }
+
+        async function submitDriverRating() {
+            if (!currentTrackedOrder) return;
+            const btn = document.getElementById('rate-submit-btn');
+            const reviewText = (document.getElementById('rate-review-input')?.value || '').trim();
+            const fbMsg = document.getElementById('rate-feedback-msg');
+            const formRow = document.getElementById('rate-form-row');
+            if (btn) btn.disabled = true;
+
+            try {
+                const res = await fetch(CONFIG.API_PROXY_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'submit_rating',
+                        bookingId: currentTrackedOrder.id,
+                        rating: selectedRatingStars,
+                        reviewText
+                    })
                 });
+                const data = await res.json();
+                if (res.ok && data && data.ok) {
+                    try {
+                        const existing = JSON.parse(localStorage.getItem('khmer_move_orders') || '[]');
+                        const idx = existing.findIndex(o => o.id === currentTrackedOrder.id);
+                        if (idx !== -1) {
+                            existing[idx].rating = selectedRatingStars;
+                            existing[idx].reviewText = reviewText;
+                            localStorage.setItem('khmer_move_orders', JSON.stringify(existing));
+                        }
+                    } catch (e) {}
+                    if (formRow) formRow.classList.add('hidden');
+                    if (fbMsg) {
+                        fbMsg.classList.remove('hidden');
+                        fbMsg.textContent = `✅ អរគុណ! ការវាយតម្លៃ ${selectedRatingStars}/5 ផ្កាយ ត្រូវបានរក្សាទុកដោយជោគជ័យ។`;
+                    }
+                }
+            } catch (e) {
+                alert('មិនអាចផ្ញើការវាយតម្លៃបានពេលនេះ សូមព្យាយាមម្តងទៀត!');
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        function rebookCurrentOrder() {
+            if (!currentTrackedOrder) return;
+            if (currentTrackedOrder.name) document.getElementById('book-name').value = currentTrackedOrder.name;
+            if (currentTrackedOrder.phone) document.getElementById('book-phone').value = currentTrackedOrder.phone;
+            if (currentTrackedOrder.pickup) document.getElementById('book-pickup').value = currentTrackedOrder.pickup;
+            if (currentTrackedOrder.dropoff) document.getElementById('book-dropoff').value = currentTrackedOrder.dropoff;
+            if (currentTrackedOrder.truckCode) document.getElementById('calc-truck').value = currentTrackedOrder.truckCode;
+            if (typeof currentTrackedOrder.helpers === 'number') document.getElementById('calc-helpers').value = currentTrackedOrder.helpers;
+            calculateEstimate();
+            switchTab('tab-book');
+        }
+
+        function toggleSupportFab() {
+            const menu = document.getElementById('support-fab-menu');
+            const icon = document.getElementById('support-fab-icon');
+            if (!menu) return;
+            const isHidden = menu.classList.contains('hidden');
+            if (isHidden) {
+                menu.classList.remove('hidden');
+                menu.classList.add('flex');
+                if (icon) icon.className = 'fa-solid fa-xmark';
+            } else {
+                menu.classList.add('hidden');
+                menu.classList.remove('flex');
+                if (icon) icon.className = 'fa-solid fa-headset';
+            }
+        }
+
+        function copyTrackerBookingId() {
+            const rawText = document.getElementById('trk-display-id')?.textContent || '';
+            const cleanId = rawText.replace('(Sample)', '').trim();
+            if (!cleanId) return;
+            navigator.clipboard?.writeText(cleanId);
+            const btn = document.getElementById('trk-copy-id-btn');
+            if (btn) {
+                const orig = btn.innerHTML;
+                btn.innerHTML = '<i class="fa-solid fa-check text-emerald-600"></i> Copied';
+                setTimeout(() => { btn.innerHTML = orig; }, 1600);
             }
         }
 
         async function sendOrderChangeRequest(type) {
-            const rawCode = document.getElementById('tracker-code-input').value.trim().toUpperCase();
-            const code = rawCode.startsWith('#') ? rawCode : `#${rawCode}`;
-            if (!code || code === '#KM-268819') return;
+            const rawId = (document.getElementById('trk-display-id')?.textContent || '').replace('(Sample)', '').trim();
+            if (!rawId || rawId === '#KM-268819') return;
 
-            const label = type === 'reschedule' ? '🕒 ស្នើសុំប្តូរម៉ោងដឹកជញ្ជូន (Reschedule Request)' : '🚫 ស្នើសុំលុបចោលការកក់ (Cancellation Request)';
-            const msg = `⚠️ KHMER MOVE — ORDER UPDATE REQUEST\n🆔 Booking ID: ${code}\n📌 សំណើ៖ ${label}\n👉 សូម Admin ទាក់ទងទៅអតិថិជនដើម្បីបញ្ជាក់។`;
-            try {
-                await sendToTelegramBotApi(msg);
-                alert(`✅ បានផ្ញើសំណើសម្រាប់ ${code} ទៅកាន់ Admin (@ChingToEz) រួចរាល់!`);
-            } catch (e) {
-                alert('⚠️ សូមទាក់ទង @ChingToEz ផ្ទាល់តាម Telegram។');
+            let msg = '';
+            if (type === 'reschedule') {
+                const newTime = prompt('សូមបញ្ចូលថ្ងៃ និងម៉ោងថ្មីដែលអ្នកចង់ប្តូរ (ឧ. ស្អែក ម៉ោង 9:00 ព្រឹក)៖');
+                if (!newTime || !newTime.trim()) return;
+                msg = `⏰ សំណើសុំប្តូរម៉ោងដឹកជញ្ជូន៖ សូមប្តូរទៅ ${newTime.trim()}`;
+            } else {
+                const confirmed = confirm('តើអ្នកពិតជាចង់ស្នើសុំលុបចោលការកក់នេះមែនទេ? (សម្គាល់៖ ប្រាក់កក់ 15% មិនអាចដកវិញបានទេ)');
+                if (!confirmed) return;
+                msg = '❌ សំណើសុំលុបចោលការកក់ (Customer requested cancellation)';
+            }
+
+            const inputEl = document.getElementById('km-chat-input');
+            if (inputEl) {
+                inputEl.value = msg;
+                document.getElementById('km-chat-form')?.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
             }
         }
 
-        // ==================== KHMER MOVE LIVE CHAT (CUSTOMER <-> DRIVER) ====================
+        async function renderReceiptCanvas() {
+            if (typeof html2canvas === 'undefined') {
+                throw new Error('Library loading');
+            }
+            const slipEl = document.getElementById('booking-receipt-slip');
+            const canvas = await html2canvas(slipEl, {
+                backgroundColor: '#0F172A',
+                scale: 2,
+                useCORS: true
+            });
+            return canvas;
+        }
+
+        async function downloadReceiptSlipPng() {
+            const btn = document.getElementById('btn-download-slip');
+            const origHtml = btn.innerHTML;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Creating PNG...</span>';
+
+            try {
+                const canvas = await renderReceiptCanvas();
+                const link = document.createElement('a');
+                link.download = `KhmerMove-Slip-${latestBookingId.replace('#', '')}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+            } catch (err) {
+                alert('Cannot export PNG image right now. Please take a screenshot.');
+            } finally {
+                btn.innerHTML = origHtml;
+            }
+        }
+
+        async function shareReceiptSlipPng() {
+            const btn = document.getElementById('btn-share-slip');
+            const origHtml = btn.innerHTML;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> <span>Sharing...</span>';
+
+            try {
+                const canvas = await renderReceiptCanvas();
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+                const fileName = `KhmerMove-Slip-${latestBookingId.replace('#', '')}.png`;
+                const file = new File([blob], fileName, { type: 'image/png' });
+
+                if (navigator.canShare && navigator.canShare({ files: [file] })) {
+                    await navigator.share({
+                        title: `Khmer Move Booking ${latestBookingId}`,
+                        text: `Khmer Move Booking Slip ${latestBookingId}`,
+                        files: [file]
+                    });
+                } else {
+                    const link = document.createElement('a');
+                    link.download = fileName;
+                    link.href = canvas.toDataURL('image/png');
+                    link.click();
+                }
+            } catch (err) {
+                if (err && err.name !== 'AbortError') {
+                    downloadReceiptSlipPng();
+                }
+            } finally {
+                btn.innerHTML = origHtml;
+            }
+        }
+
+        function copyDepositAmount() {
+            navigator.clipboard?.writeText(currentEstDeposit.toFixed(2));
+            const btn = document.getElementById('btn-copy-amount');
+            if (btn) {
+                const orig = btn.innerHTML;
+                btn.innerHTML = '<i class="fa-solid fa-check"></i> <span>Copied $' + currentEstDeposit.toFixed(2) + '</span>';
+                setTimeout(() => { btn.innerHTML = orig; }, 1800);
+            }
+        }
+
+        function openModal() {
+            const modal = document.getElementById('action-modal');
+            modal.classList.remove('hidden'); modal.classList.add('flex');
+        }
+
+        function closeModal() {
+            const modal = document.getElementById('action-modal');
+            modal.classList.add('hidden'); modal.classList.remove('flex');
+        }
+
+        function copyModalText() {
+            if (!latestModalMessage) return;
+            navigator.clipboard?.writeText(latestModalMessage);
+            const btn = document.getElementById('modal-copy-btn');
+            if (btn) {
+                const orig = btn.innerHTML;
+                btn.innerHTML = '<i class="fa-solid fa-check text-emerald-600"></i> <span>Copied!</span>';
+                setTimeout(() => { btn.innerHTML = orig; }, 1800);
+            }
+        }
+
+        // ==================== LIVE RELAY CHAT (CUSTOMER <-> DRIVER) ====================
         let activeChatBookingId = '';
         let chatPollTimer = null;
+
+        function maskChatPhoneClient(text) {
+            return String(text || '')
+                .replace(/(?:\+?855|0)\s*[1-9]\d[\s.-]?\d{2,3}[\s.-]?\d{3,4}/g, '[លាក់លេខការពារសុវត្ថិភាព]')
+                .replace(/\b\d{8,12}\b/g, '[លាក់លេខការពារសុវត្ថិភាព]');
+        }
+
+        function formatChatTime(isoString) {
+            if (!isoString) return '';
+            try {
+                const d = new Date(isoString);
+                return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            } catch (e) {
+                return '';
+            }
+        }
+
+        function renderChatMessages(messages) {
+            const box = document.getElementById('km-chat-messages');
+            if (!box) return;
+            const dict = translations[currentLang] || translations.km;
+
+            if (!Array.isArray(messages) || messages.length === 0) {
+                box.innerHTML = `<div class="text-center text-slate-400 text-xs my-auto">${dict.chat_empty_hint || 'ចាប់ផ្តើមផ្ញើសារដើម្បីណាត់ទីតាំង ឬសួរព័ត៌មានអ្នកដឹកជញ្ជូន...'}</div>`;
+                return;
+            }
+
+            const isNearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 60;
+            box.innerHTML = '';
+
+            messages.forEach((m) => {
+                const isCustomer = m.sender === 'customer';
+                const row = document.createElement('div');
+                row.className = isCustomer ? 'flex flex-col items-end' : 'flex flex-col items-start';
+
+                const senderTag = document.createElement('span');
+                senderTag.className = 'text-[10px] font-bold text-slate-400 mb-0.5 px-1';
+                senderTag.textContent = isCustomer ? 'អ្នក (Customer)' : '🚛 អ្នកដឹកជញ្ជូន / ក្រុមការងារ';
+
+                const bubble = document.createElement('div');
+                bubble.className = isCustomer
+                    ? 'max-w-[82%] px-3.5 py-2 rounded-2xl rounded-br-sm bg-brand-500 text-white text-xs sm:text-sm font-medium shadow-sm break-words'
+                    : 'max-w-[82%] px-3.5 py-2 rounded-2xl rounded-bl-sm bg-white border border-slate-200 text-navy-900 text-xs sm:text-sm font-medium shadow-sm break-words';
+                bubble.textContent = m.message;
+
+                const timeEl = document.createElement('span');
+                timeEl.className = 'text-[9px] text-slate-400 mt-0.5 px-1';
+                timeEl.textContent = formatChatTime(m.created_at);
+
+                row.appendChild(senderTag);
+                row.appendChild(bubble);
+                row.appendChild(timeEl);
+                box.appendChild(row);
+            });
+
+            if (isNearBottom) {
+                box.scrollTop = box.scrollHeight;
+            }
+        }
+
+        async function fetchOrderChatHistory() {
+            if (!activeChatBookingId || !CONFIG.API_PROXY_URL) return;
+            try {
+                const res = await fetch(`${CONFIG.API_PROXY_URL}?chat=${encodeURIComponent(activeChatBookingId)}`);
+                const data = await res.json();
+                if (data && data.ok) {
+                    renderChatMessages(data.messages || []);
+                }
+            } catch (e) {}
+        }
 
         function stopOrderChatPolling() {
             if (chatPollTimer) {
@@ -3249,110 +3776,70 @@
             }
         }
 
-        function renderChatMessages(messages) {
-            const container = document.getElementById('km-chat-messages');
-            const dict = translations[currentLang] || translations.km;
-            if (!container) return;
-
-            if (!messages || messages.length === 0) {
-                container.innerHTML = `
-                    <div class="text-center text-slate-400 text-xs my-auto">
-                        ${dict.chat_empty_hint}
-                    </div>
-                `;
-                return;
-            }
-
-            const wasAtBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 60;
-            container.innerHTML = '';
-
-            messages.forEach(msg => {
-                const isCustomer = msg.sender === 'customer';
-                const row = document.createElement('div');
-                row.className = `flex flex-col max-w-[82%] ${isCustomer ? 'self-end items-end' : 'self-start items-start'}`;
-
-                const bubble = document.createElement('div');
-                bubble.className = isCustomer
-                    ? 'bg-brand-500 text-white px-3.5 py-2.5 rounded-2xl rounded-br-sm text-xs sm:text-sm font-medium shadow-sm break-words'
-                    : 'bg-white text-navy-900 border border-slate-200 px-3.5 py-2.5 rounded-2xl rounded-bl-sm text-xs sm:text-sm font-medium shadow-sm break-words';
-                bubble.textContent = msg.message;
-
-                const meta = document.createElement('span');
-                meta.className = 'text-[10px] text-slate-400 mt-1 px-1';
-                let timeStr = '';
-                if (msg.created_at) {
-                    try {
-                        const d = new Date(msg.created_at);
-                        timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-                    } catch (e) {}
-                }
-                const senderLabel = isCustomer
-                    ? (currentLang === 'en' ? 'You' : currentLang === 'zh' ? '您' : 'អ្នក')
-                    : (currentLang === 'en' ? 'Driver / Admin' : currentLang === 'zh' ? '司机 / 客服' : 'អ្នកដឹកជញ្ជូន');
-                meta.textContent = `${senderLabel}${timeStr ? ' • ' + timeStr : ''}`;
-
-                row.appendChild(bubble);
-                row.appendChild(meta);
-                container.appendChild(row);
-            });
-
-            if (wasAtBottom || messages.length <= 3) {
-                container.scrollTop = container.scrollHeight;
-            }
-        }
-
-        async function fetchOrderChatMessages(bookingId) {
-            const cleanId = String(bookingId || '').replace(/^#/, '').trim().toUpperCase();
-            if (!cleanId || cleanId === 'KM-268819' || !CONFIG.API_PROXY_URL) return;
-            try {
-                const res = await fetch(`${CONFIG.API_PROXY_URL}?chat=${encodeURIComponent(cleanId)}`);
-                const data = await res.json();
-                if (data && data.ok && activeChatBookingId === cleanId) {
-                    renderChatMessages(data.messages || []);
-                }
-            } catch (e) {}
-        }
-
-        function openOrderChat(rawBookingId) {
-            const cleanId = String(rawBookingId || '').replace(/^#/, '').trim().toUpperCase();
+        function initOrderChatFor(bookingId) {
+            const cleanId = String(bookingId || '').replace('(Sample)', '').trim().toUpperCase();
             const labelEl = document.getElementById('km-chat-booking-label');
-            const manageBar = document.getElementById('order-manage-actions');
-            if (labelEl) labelEl.textContent = `#${cleanId || 'KM-268819'}`;
+            const box = document.getElementById('km-chat-messages');
+            const dict = translations[currentLang] || translations.km;
 
-            stopOrderChatPolling();
+            if (!cleanId) return;
+            activeChatBookingId = cleanId;
+            if (labelEl) labelEl.textContent = cleanId;
 
-            if (!cleanId || cleanId === 'KM-268819') {
-                activeChatBookingId = '';
-                if (manageBar) manageBar.classList.add('hidden');
-                renderChatMessages([]);
+            if (cleanId === '#KM-268819') {
+                stopOrderChatPolling();
+                if (box) {
+                    box.innerHTML = `<div class="text-center text-slate-400 text-xs my-auto">${dict.chat_empty_hint || 'សូមកក់ឡាន ឬបញ្ចូលលេខកូដកក់ពិតប្រាកដរបស់អ្នក ដើម្បីចាប់ផ្តើមជជែកជាមួយតៃកុង។'}</div>`;
+                }
                 return;
             }
 
-            activeChatBookingId = cleanId;
-            if (manageBar) manageBar.classList.remove('hidden');
-
-            // Only poll when user is actively viewing Tab 4
-            if (activeTabId === 'tab-about') {
-                fetchOrderChatMessages(cleanId);
-                chatPollTimer = setInterval(() => {
-                    if (activeTabId === 'tab-about' && activeChatBookingId === cleanId) {
-                        fetchOrderChatMessages(cleanId);
-                    } else {
-                        stopOrderChatPolling();
-                    }
-                }, 5000);
-            }
+            fetchOrderChatHistory();
+            stopOrderChatPolling();
+            chatPollTimer = setInterval(() => {
+                if (activeTabId === 'tab-about') {
+                    fetchOrderChatHistory();
+                }
+            }, 3500);
         }
 
-        async function sendOrderChatMessage(rawText) {
-            const text = String(rawText || '').trim();
-            const cleanId = activeChatBookingId || String(document.getElementById('tracker-code-input')?.value || '').replace(/^#/, '').trim().toUpperCase();
-            if (!text || !cleanId || cleanId === 'KM-268819' || !CONFIG.API_PROXY_URL) return;
+        function sendQuickChatByKey(msgKeyBase) {
+            const dict = translations[currentLang] || translations.km;
+            const text = dict[msgKeyBase + '_msg'] || '';
+            const inputEl = document.getElementById('km-chat-input');
+            if (!inputEl || !text) return;
+            inputEl.value = text;
+            document.getElementById('km-chat-form')?.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+        }
 
+        async function handleChatSubmit(event) {
+            event.preventDefault();
             const inputEl = document.getElementById('km-chat-input');
             const sendBtn = document.getElementById('km-chat-send-btn');
-            if (inputEl) inputEl.value = '';
-            if (sendBtn) sendBtn.disabled = true;
+            const rawText = (inputEl?.value || '').trim();
+            if (!rawText || !activeChatBookingId) return;
+
+            if (activeChatBookingId === '#KM-268819') {
+                alert('នេះគ្រាន់តែជាលេខកូដគំរូ (#KM-268819) ប៉ុណ្ណោះ។ សូមកក់ឡាន ឬវាយលេខកូដកក់ពិតប្រាកដរបស់អ្នក!');
+                return;
+            }
+
+            const maskedPreview = maskChatPhoneClient(rawText);
+            inputEl.value = '';
+            sendBtn.disabled = true;
+
+            const box = document.getElementById('km-chat-messages');
+            if (box) {
+                if (box.children.length === 1 && box.firstElementChild?.classList.contains('text-center')) {
+                    box.innerHTML = '';
+                }
+                const tempRow = document.createElement('div');
+                tempRow.className = 'flex flex-col items-end opacity-75';
+                tempRow.innerHTML = `<span class="text-[10px] font-bold text-slate-400 mb-0.5 px-1">អ្នក (Customer)</span><div class="max-w-[82%] px-3.5 py-2 rounded-2xl rounded-br-sm bg-brand-500 text-white text-xs sm:text-sm font-medium shadow-sm break-words"></div>`;
+                tempRow.querySelector('div').textContent = maskedPreview;
+                box.appendChild(tempRow);
+                box.scrollTop = box.scrollHeight;
+            }
 
             try {
                 const res = await fetch(CONFIG.API_PROXY_URL, {
@@ -3360,210 +3847,85 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         action: 'chat_send',
-                        bookingId: cleanId,
-                        message: text
+                        bookingId: activeChatBookingId,
+                        message: rawText
                     })
                 });
                 const data = await res.json();
-                if (data && data.ok) {
-                    await fetchOrderChatMessages(cleanId);
-                }
-            } catch (e) {} finally {
-                if (sendBtn) sendBtn.disabled = false;
-            }
-        }
-
-        function handleChatSubmit(event) {
-            event.preventDefault();
-            const inputEl = document.getElementById('km-chat-input');
-            if (!inputEl) return;
-            sendOrderChatMessage(inputEl.value);
-        }
-
-        function sendQuickChatByKey(msgKey) {
-            const dict = translations[currentLang] || translations.km;
-            const text = dict[msgKey];
-            if (text) sendOrderChatMessage(text);
-        }
-
-        async function lookupOrderStatus(forceServerRefresh = false) {
-            const rawCode = document.getElementById('tracker-code-input').value.trim().toUpperCase();
-            const code = rawCode.startsWith('#') ? rawCode : `#${rawCode}`;
-            const refreshBtn = document.getElementById('trk-refresh-btn');
-            const origRefreshHtml = refreshBtn ? refreshBtn.innerHTML : '';
-
-            let found = null;
-            try {
-                const existing = JSON.parse(localStorage.getItem('khmer_move_orders') || '[]');
-                found = existing.find(o => o.id === code);
-            } catch (e) {}
-
-            // Sync live status & full order data from Cloudflare D1 Backend
-            if (code && code !== '#KM-268819' && CONFIG.API_PROXY_URL) {
-                if (forceServerRefresh && refreshBtn) {
-                    refreshBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Checking...';
-                }
-                try {
-                    const res = await fetch(`${CONFIG.API_PROXY_URL}?check=${encodeURIComponent(code)}`);
-                    const d = await res.json();
-                    if (d && d.ok) {
-                        if (!found && d.order) {
-                            found = d.order;
-                            saveOrderRecord(found);
-                        } else if (!found && d.found) {
-                            found = {
-                                id: code,
-                                pickup: 'Phnom Penh',
-                                dropoff: 'Destination',
-                                truckCode: 'Khmer Move Truck',
-                                total: 0,
-                                deposit15: 0,
-                                balance85: 0,
-                                status: d.status || 'pending_deposit',
-                                driverInfo: d.driverInfo || ''
-                            };
-                        }
-                        if (found) {
-                            found.status = d.status || found.status;
-                            if (d.driverInfo) found.driverInfo = d.driverInfo;
-                            updateOrderStatusInStorage(code, found.status, found.driverInfo || '');
-                        }
-                    }
-                } catch (e) {} finally {
-                    if (forceServerRefresh && refreshBtn) {
-                        refreshBtn.innerHTML = origRefreshHtml;
-                    }
-                }
-            }
-
-            const step2Card = document.getElementById('trk-step-2-card');
-            const step2Icon = document.getElementById('trk-step-2-icon');
-            const step2Tag = document.getElementById('trk-step-2-tag');
-            const step2Desc = document.getElementById('trk-s2-desc');
-            const step3Card = document.getElementById('trk-step-3-card');
-            const step3Icon = document.getElementById('trk-step-3-icon');
-            const step3Tag = document.getElementById('trk-step-3-tag');
-            const step3Desc = document.getElementById('trk-s3-desc');
-            const step4Card = document.getElementById('trk-step-4-card');
-            const step4Icon = document.getElementById('trk-step-4-icon');
-            const step4Tag = document.getElementById('trk-step-4-tag');
-            const step4Desc = document.getElementById('trk-s4-desc');
-
-            if (found) {
-                document.getElementById('trk-display-id').textContent = found.id;
-                document.getElementById('trk-display-route').textContent = `${found.pickup} → ${found.dropoff} (${found.truckCode})`;
-                document.getElementById('trk-display-money').textContent = found.total > 0
-                    ? `$${Number(found.deposit15).toFixed(2)} Deposit / $${Number(found.balance85).toFixed(2)} Balance`
-                    : '15% Deposit / 85% Balance';
-
-                const isVerified = ['verified', 'driver_assigned', 'completed'].includes(found.status);
-                const isDriverAssigned = ['driver_assigned', 'completed'].includes(found.status);
-                const isCompleted = found.status === 'completed';
-
-                if (isVerified) {
-                    step2Card.className = 'p-4 rounded-2xl border-2 border-emerald-500 bg-emerald-50/60';
-                    step2Icon.className = 'w-6 h-6 rounded-full bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center';
-                    step2Icon.textContent = '✓';
-                    step2Tag.className = 'text-[10px] font-extrabold text-emerald-700 uppercase';
-                    step2Desc.textContent = '✅ Admin បានផ្ទៀងផ្ទាត់ប្រាក់កក់ 15% រួចរាល់!';
-
-                    if (isDriverAssigned) {
-                        step3Card.className = 'p-4 rounded-2xl border-2 border-emerald-500 bg-emerald-50/60';
-                        step3Icon.className = 'w-6 h-6 rounded-full bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center';
-                        step3Icon.textContent = '✓';
-                        step3Tag.className = 'text-[10px] font-extrabold text-emerald-700 uppercase';
-                        step3Desc.textContent = found.driverInfo || '🚛 តៃកុងឡានបានទទួលការងារ និងកំពុងធ្វើដំណើរទៅលើកអីវ៉ាន់';
-                    } else {
-                        step3Card.className = 'p-4 rounded-2xl border-2 border-brand-500 bg-brand-50/70';
-                        step3Icon.className = 'w-6 h-6 rounded-full bg-brand-500 text-white text-xs font-extrabold flex items-center justify-center animate-pulse';
-                        step3Icon.textContent = '3';
-                        step3Tag.className = 'text-[10px] font-extrabold text-brand-700 uppercase';
-                        step3Desc.textContent = 'កំពុងបញ្ជូនព័ត៌មានទៅក្រុមតៃកុងឡាន Khmer Move...';
-                    }
-
-                    if (isCompleted) {
-                        step4Card.className = 'p-4 rounded-2xl border-2 border-emerald-500 bg-emerald-50/60';
-                        step4Icon.className = 'w-6 h-6 rounded-full bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center';
-                        step4Icon.textContent = '✓';
-                        step4Tag.className = 'text-[10px] font-extrabold text-emerald-700 uppercase';
-                        step4Desc.textContent = '🎉 ការដឹកជញ្ជូនបានបញ្ចប់ដោយជោគជ័យ! អរគុណសម្រាប់ការប្រើប្រាស់សេវាកម្ម Khmer Move។';
-                    } else {
-                        step4Card.className = 'p-4 rounded-2xl border border-slate-200 bg-slate-50 opacity-85';
-                        step4Icon.className = 'w-6 h-6 rounded-full bg-slate-300 text-white text-xs font-extrabold flex items-center justify-center';
-                        step4Icon.textContent = '4';
-                        step4Tag.className = 'text-[10px] font-extrabold text-slate-500 uppercase';
-                        step4Desc.textContent = 'បង់ប្រាក់នៅសល់ 85% ជូនតៃកុងឡានពេលដល់គោលដៅ';
-                    }
+                if (res.ok && data && data.ok) {
+                    await fetchOrderChatHistory();
                 } else {
-                    step2Card.className = 'p-4 rounded-2xl border-2 border-amber-400 bg-amber-50/70';
-                    step2Icon.className = 'w-6 h-6 rounded-full bg-amber-500 text-white text-xs font-extrabold flex items-center justify-center animate-pulse';
-                    step2Icon.textContent = '2';
-                    step2Tag.className = 'text-[10px] font-extrabold text-amber-700 uppercase';
-                    step2Desc.textContent = found.status === 'slip_submitted'
-                        ? 'បានទទួលរូបវិក្កយបត្រ — កំពុងរង់ចាំ Admin ផ្ទៀងផ្ទាត់ទឹកប្រាក់...'
-                        : 'រង់ចាំផ្ទៀងផ្ទាត់វិក្កយបត្រកក់ 15% KHQR...';
-
-                    step3Card.className = 'p-4 rounded-2xl border border-slate-200 bg-slate-50 opacity-75';
-                    step3Icon.className = 'w-6 h-6 rounded-full bg-slate-300 text-white text-xs font-extrabold flex items-center justify-center';
-                    step3Icon.textContent = '3';
-                    step3Tag.className = 'text-[10px] font-extrabold text-slate-500 uppercase';
-                    step3Desc.textContent = 'នឹងចាត់តាំងតៃកុងភ្លាមៗបន្ទាប់ពីផ្ទៀងផ្ទាត់ប្រាក់កក់ 15%';
-
-                    step4Card.className = 'p-4 rounded-2xl border border-slate-200 bg-slate-50 opacity-70';
-                    step4Icon.className = 'w-6 h-6 rounded-full bg-slate-300 text-white text-xs font-extrabold flex items-center justify-center';
-                    step4Icon.textContent = '4';
-                    step4Tag.className = 'text-[10px] font-extrabold text-slate-500 uppercase';
-                    step4Desc.textContent = 'បង់ប្រាក់នៅសល់ 85% ជូនតៃកុងឡាន';
+                    alert('មិនអាចផ្ញើសារបានពេលនេះ សូមព្យាយាមម្តងទៀត!');
                 }
-                openOrderChat(found.id);
-            } else {
-                document.getElementById('trk-display-id').textContent = code || '#KM-268819';
-                document.getElementById('trk-display-route').textContent = 'Toul Kork → BKK1 (1.25T Porter)';
-                document.getElementById('trk-display-money').textContent = '$5.40 Paid / $30.60 Balance';
-                step2Card.className = 'p-4 rounded-2xl border-2 border-emerald-500 bg-emerald-50/60';
-                step2Icon.className = 'w-6 h-6 rounded-full bg-emerald-500 text-white text-xs font-extrabold flex items-center justify-center';
-                step2Icon.textContent = '✓';
-                step2Tag.className = 'text-[10px] font-extrabold text-emerald-700 uppercase';
-                step2Desc.textContent = 'បានទទួលប្រាក់កក់ KHQR និងចាក់សោរម៉ោងឡាន';
-
-                step3Card.className = 'p-4 rounded-2xl border-2 border-brand-500 bg-brand-50/70';
-                step3Icon.className = 'w-6 h-6 rounded-full bg-brand-500 text-white text-xs font-extrabold flex items-center justify-center animate-pulse';
-                step3Icon.textContent = '3';
-                step3Tag.className = 'text-[10px] font-extrabold text-brand-700 uppercase';
-                step3Desc.textContent = 'តៃកុង៖ បង សុខា (PP 2B-8899 · 012 888 999)';
-
-                step4Card.className = 'p-4 rounded-2xl border border-slate-200 bg-slate-50 opacity-70';
-                step4Icon.className = 'w-6 h-6 rounded-full bg-slate-300 text-white text-xs font-extrabold flex items-center justify-center';
-                step4Icon.textContent = '4';
-                step4Tag.className = 'text-[10px] font-extrabold text-slate-500 uppercase';
-                step4Desc.textContent = 'បង់ប្រាក់នៅសល់ 85% ជូនតៃកុងឡាន';
-                openOrderChat(code || '#KM-268819');
+            } catch (err) {
+                alert('មានបញ្ហាអ៊ីនធឺណិត មិនអាចផ្ញើសារបានទេ!');
+            } finally {
+                sendBtn.disabled = false;
+                inputEl.focus();
             }
         }
 
-        document.addEventListener('DOMContentLoaded', () => {
+        // PWA Install Prompt & Service Worker Registration
+        let deferredInstallPrompt = null;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredInstallPrompt = e;
+            const installBtn = document.getElementById('pwa-install-btn');
+            if (installBtn) {
+                installBtn.classList.remove('hidden');
+                installBtn.classList.add('inline-flex');
+            }
+        });
+
+        async function triggerPwaInstall() {
+            if (!deferredInstallPrompt) return;
+            deferredInstallPrompt.prompt();
+            const { outcome } = await deferredInstallPrompt.userChoice;
+            if (outcome === 'accepted') {
+                const installBtn = document.getElementById('pwa-install-btn');
+                if (installBtn) installBtn.classList.add('hidden');
+            }
+            deferredInstallPrompt = null;
+        }
+
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('/sw.js').catch(() => {});
+            });
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
             const dtInput = document.getElementById('book-datetime');
             if (dtInput) {
                 const now = new Date();
                 now.setHours(now.getHours() + 2);
-                now.setMinutes(0, 0, 0);
-                const tzOffset = now.getTimezoneOffset() * 60000;
-                dtInput.value = new Date(now - tzOffset).toISOString().slice(0, 16);
+                now.setMinutes(0);
+                dtInput.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
             }
-            document.getElementById('book-pickup').value = 'Toul Kork';
-            document.getElementById('book-dropoff').value = 'BKK1';
-
             document.addEventListener('click', (e) => {
-                const searchContainer = document.getElementById('osm-search-container');
-                const resultsBox = document.getElementById('osm-search-results');
-                if (searchContainer && resultsBox && !searchContainer.contains(e.target)) {
-                    resultsBox.classList.add('hidden');
+                const container = document.getElementById('osm-search-container');
+                const results = document.getElementById('osm-search-results');
+                if (container && results && !container.contains(e.target)) {
+                    results.classList.add('hidden');
                 }
             });
 
-            initPhnomPenhMap();
+            // Support URL hash navigation (e.g., PWA Shortcuts /#tab-book or /#tab-about)
+            const initialHash = (window.location.hash || '').replace('#', '');
+            if (['tab-book', 'tab-rates', 'tab-driver', 'tab-about'].includes(initialHash)) {
+                switchTab(initialHash, false);
+            }
+
             setLanguage('km');
+            initPhnomPenhMap();
             renderRecentOrdersPills();
+        });
+
+        window.addEventListener('hashchange', () => {
+            const nextHash = (window.location.hash || '').replace('#', '');
+            if (['tab-book', 'tab-rates', 'tab-driver', 'tab-about'].includes(nextHash) && nextHash !== activeTabId) {
+                switchTab(nextHash, false);
+            }
         });
     </script>
 </body>

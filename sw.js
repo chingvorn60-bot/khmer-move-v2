@@ -1,64 +1,38 @@
-const CACHE_NAME = 'khmer-move-pwa-v2';
-const PRECACHE_ASSETS = [
-  '/',
-  '/index.html',
-  '/manifest.json'
-];
+const CACHE_NAME = 'khmer-move-pwa-v1';
+const CORE_ASSETS = ['/', '/index.html', '/manifest.json'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_ASSETS))
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key !== CACHE_NAME)
-          .map((oldKey) => caches.delete(oldKey))
-      )
-    )
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    ).then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
-  const { request } = event;
-  const url = new URL(request.url);
+  const req = event.request;
+  const url = new URL(req.url);
 
-  // Never intercept API calls or non-GET requests
-  if (request.method !== 'GET' || url.pathname.startsWith('/khmermove-api')) {
+  // Never cache API calls or non-GET requests
+  if (req.method !== 'GET' || url.pathname.startsWith('/khmermove-api')) {
     return;
   }
 
-  // Network-first for HTML navigation so booking pricing/UI stays up to date
-  if (request.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html')) {
-    event.respondWith(
-      fetch(request)
-        .then((networkRes) => {
-          const clone = networkRes.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
-          return networkRes;
-        })
-        .catch(() => caches.match(request).then((cached) => cached || caches.match('/index.html')))
-    );
-    return;
-  }
-
-  // Cache-first with network fallback for static assets
   event.respondWith(
-    caches.match(request).then((cached) => {
-      if (cached) return cached;
-      return fetch(request).then((networkRes) => {
+    fetch(req)
+      .then((networkRes) => {
         if (networkRes && networkRes.status === 200 && url.origin === self.location.origin) {
           const clone = networkRes.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
         }
         return networkRes;
-      });
-    })
+      })
+      .catch(() => caches.match(req))
   );
 });

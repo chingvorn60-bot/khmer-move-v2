@@ -315,7 +315,7 @@ async function updateBookingStatusD1(env, bookingId, status, driverInfo = '', dr
 async function checkSlipWithGemini(geminiKey, base64Photo, mimeType, expectedDeposit) {
   if (!geminiKey || !base64Photo) return '';
   try {
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`;
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(geminiKey)}`;
     const prompt = `Inspect this Cambodian bank payment receipt (ABA/ACLEDA/KHQR). Extract the paid amount, currency (USD or KHR), transaction status, and compare with expected deposit $${expectedDeposit} USD (1 USD ≈ 4,100 KHR). Respond strictly in JSON: {"paidAmount": number, "currency": "USD"|"KHR"|"UNKNOWN", "isSuccess": boolean, "isAmountSufficient": boolean, "khmerSummary": "1 short Khmer sentence summarizing amount & match status"}.`;
     const res = await fetch(geminiUrl, {
       method: 'POST',
@@ -359,7 +359,7 @@ async function handleApiPost(request, env, corsHeaders) {
 
     const body = await request.json();
 
-    const isTelegramUpdate = Boolean(body && (body.callback_query || body.message));
+    const isTelegramUpdate = Boolean(body && !body.action && ((body.callback_query && typeof body.callback_query === 'object') || (body.message && typeof body.message === 'object')));
     const cleanSecret = sanitizeWebhookSecret(env.TELEGRAM_WEBHOOK_SECRET);
     if (isTelegramUpdate) {
       if (!cleanSecret) {
@@ -807,7 +807,7 @@ async function handleApiPost(request, env, corsHeaders) {
         );
       }
 
-      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`;
+      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(geminiKey)}`;
       const geminiPayload = {
         contents: [
           {

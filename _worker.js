@@ -312,51 +312,32 @@ async function updateBookingStatusD1(env, bookingId, status, driverInfo = '', dr
   return false;
 }
 
-async function callGeminiWithFallback(geminiKey, payload) {
-  const models = ['gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3-flash-preview'];
-  let lastErrorText = 'Gemini API unavailable';
-  for (const model of models) {
-    try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiKey)}`;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        return { ok: true, data: await res.json() };
-      }
-      lastErrorText = await res.text();
-      if (![404, 429, 500, 502, 503, 504].includes(res.status)) {
-        return { ok: false, status: res.status, error: lastErrorText };
-      }
-    } catch (e) {
-      lastErrorText = e?.message || 'Network error';
-    }
-  }
-  return { ok: false, status: 503, error: lastErrorText };
-}
-
 async function checkSlipWithGemini(geminiKey, base64Photo, mimeType, expectedDeposit) {
   if (!geminiKey || !base64Photo) return '';
   try {
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(geminiKey)}`;
     const prompt = `Inspect this Cambodian bank payment receipt (ABA/ACLEDA/KHQR). Extract the paid amount, currency (USD or KHR), transaction status, and compare with expected deposit $${expectedDeposit} USD (1 USD ≈ 4,100 KHR). Respond strictly in JSON: {"paidAmount": number, "currency": "USD"|"KHR"|"UNKNOWN", "isSuccess": boolean, "isAmountSufficient": boolean, "khmerSummary": "1 short Khmer sentence summarizing amount & match status"}.`;
-    const result = await callGeminiWithFallback(geminiKey, {
-      contents: [
-        {
-          parts: [
-            { text: prompt },
-            { inlineData: { mimeType: mimeType || 'image/jpeg', data: base64Photo } },
-          ],
+    const res = await fetch(geminiUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: prompt },
+              { inlineData: { mimeType: mimeType || 'image/jpeg', data: base64Photo } },
+            ],
+          },
+        ],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          temperature: 0.1,
+          maxOutputTokens: 180,
         },
-      ],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        maxOutputTokens: 180,
-      },
+      }),
     });
-    if (!result.ok) return '';
-    const data = result.data;
+    if (!res.ok) return '';
+    const data = await res.json();
     const raw = (data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
     const parsed = JSON.parse(raw.replace(/```json|```/gi, '').trim());
     const flag = parsed.isSuccess && parsed.isAmountSufficient ? '✅' : '⚠️';
@@ -826,6 +807,7 @@ async function handleApiPost(request, env, corsHeaders) {
         );
       }
 
+      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(geminiKey)}`;
       const geminiPayload = {
         contents: [
           {
@@ -842,15 +824,22 @@ async function handleApiPost(request, env, corsHeaders) {
         ],
         generationConfig: {
           responseMimeType: 'application/json',
+          temperature: 0.2,
         },
       };
 
-      const gResult = await callGeminiWithFallback(geminiKey, geminiPayload);
-      if (!gResult.ok) {
-        return new Response(JSON.stringify({ ok: false, error: gResult.error }), { status: 502, headers: corsHeaders });
+      const gRes = await fetch(geminiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(geminiPayload),
+      });
+
+      if (!gRes.ok) {
+        const errText = await gRes.text();
+        return new Response(JSON.stringify({ ok: false, error: errText }), { status: 502, headers: corsHeaders });
       }
 
-      const gData = gResult.data;
+      const gData = await gRes.json();
       const rawText = gData?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
       const cleaned = rawText.replace(/```json|```/gi, '').trim();
       let parsed = {};

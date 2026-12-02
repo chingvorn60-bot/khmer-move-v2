@@ -31,6 +31,8 @@
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
     <!-- html2canvas for Downloadable PNG Booking Receipt Slips -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <!-- QRCode Generator for Dynamic Bakong KHQR -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 
     <script>
         tailwind.config = {
@@ -2846,6 +2848,71 @@
             document.getElementById('live-balance-display').textContent = '$' + balance85.toFixed(2);
         }
 
+        function tlvTag(id, value) {
+            const valStr = String(value || '');
+            const lenStr = String(valStr.length).padStart(2, '0');
+            return `${id}${lenStr}${valStr}`;
+        }
+
+        function crc16CcittFalse(str) {
+            let crc = 0xFFFF;
+            for (let i = 0; i < str.length; i++) {
+                crc ^= str.charCodeAt(i) << 8;
+                for (let j = 0; j < 8; j++) {
+                    if (crc & 0x8000) {
+                        crc = ((crc << 1) ^ 0x1021) & 0xFFFF;
+                    } else {
+                        crc = (crc << 1) & 0xFFFF;
+                    }
+                }
+            }
+            return crc.toString(16).toUpperCase().padStart(4, '0');
+        }
+
+        function buildDynamicKhqrString(amountUsd, bookingId) {
+            const cleanAmount = Math.max(0.01, Number(amountUsd) || 0).toFixed(2);
+            const cleanBill = String(bookingId || '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 25);
+
+            const tag29Val =
+                tlvTag('00', 'abaakhppxxx@abaa') +
+                tlvTag('01', '005593238') +
+                tlvTag('02', 'ABA Bank');
+
+            const tag62Val = cleanBill ? tlvTag('01', cleanBill) : '';
+            const tag99Val = tlvTag('00', String(Date.now()));
+
+            const payloadWithoutCrc =
+                tlvTag('00', '01') +
+                tlvTag('01', '12') +
+                tlvTag('29', tag29Val) +
+                tlvTag('52', '5999') +
+                tlvTag('53', '840') +
+                tlvTag('54', cleanAmount) +
+                tlvTag('58', 'KH') +
+                tlvTag('59', 'CHING VORN') +
+                tlvTag('60', 'Phnom Penh') +
+                (tag62Val ? tlvTag('62', tag62Val) : '') +
+                tlvTag('99', tag99Val) +
+                '6304';
+
+            return payloadWithoutCrc + crc16CcittFalse(payloadWithoutCrc);
+        }
+
+        function renderDynamicKhqrToImg(imgEl, amountUsd, bookingId) {
+            if (!imgEl) return;
+            try {
+                if (typeof qrcode === 'function') {
+                    const khqrStr = buildDynamicKhqrString(amountUsd, bookingId);
+                    const qr = qrcode(0, 'M');
+                    qr.addData(khqrStr);
+                    qr.make();
+                    imgEl.src = qr.createDataURL(6, 2);
+                    return;
+                }
+            } catch (e) {}
+            imgEl.src = CONFIG.KHQR_IMAGE_SRC;
+        }
+
         // Collision-resistant 6-character Booking ID
         function generateBookingId() {
             const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -3128,7 +3195,7 @@
 
             const khrAmount = Math.round(currentEstDeposit * CONFIG.EXCHANGE_RATE_KHR).toLocaleString('en-US');
 
-            document.getElementById('khqr-real-img').src = CONFIG.KHQR_IMAGE_SRC;
+            renderDynamicKhqrToImg(document.getElementById('khqr-real-img'), currentEstDeposit, bookingId);
             document.getElementById('khqr-account-label').textContent = CONFIG.KHQR_ACCOUNT_NAME;
             document.getElementById('modal-khqr-usd').textContent = `$${currentEstDeposit.toFixed(2)}`;
             document.getElementById('modal-khqr-khr').textContent = `(≈ ${khrAmount} ៛)`;

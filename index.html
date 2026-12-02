@@ -2468,7 +2468,7 @@
                 if (data && data.routes && data.routes.length > 0) {
                     const route = data.routes[0];
                     const distKm = Math.max(1, +(route.distance / 1000).toFixed(1));
-                    document.getElementById('calc-km').value = Math.min(60, distKm);
+                    const kmSlider = document.getElementById('calc-km'); if (distKm > Number(kmSlider.max || 60)) kmSlider.max = Math.ceil(distKm); kmSlider.value = distKm;
                     document.getElementById('osrm-km-pill').textContent = distKm.toFixed(1) + ' km';
                     document.getElementById('osrm-route-text').textContent = `${pickupCoords.name} → ${dropoffCoords.name}`;
 
@@ -2483,7 +2483,7 @@
                 }
             } catch (err) {
                 const estKm = Math.max(1, +haversineKm(pickupCoords.lat, pickupCoords.lng, dropoffCoords.lat, dropoffCoords.lng).toFixed(1));
-                document.getElementById('calc-km').value = Math.min(60, estKm);
+                const kmSlider = document.getElementById('calc-km'); if (estKm > Number(kmSlider.max || 60)) kmSlider.max = Math.ceil(estKm); kmSlider.value = estKm;
                 document.getElementById('osrm-km-pill').textContent = `~${estKm.toFixed(1)} km`;
                 document.getElementById('osrm-route-text').textContent = `${pickupCoords.name} → ${dropoffCoords.name} (Est.)`;
                 if (ppMap) {
@@ -2974,17 +2974,6 @@
                     `💰 ប្រាក់កក់ត្រូវពិនិត្យ: $${currentEstDeposit.toFixed(2)}\n` +
                     jobBlock;
 
-                const inlineKeyboard = {
-                    inline_keyboard: [
-                        [
-                            {
-                                text: "✅ ផ្ទៀងផ្ទាត់រួចរាល់ (Approve & Send to Drivers)",
-                                callback_data: `approve|${latestBookingId}`
-                            }
-                        ]
-                    ]
-                };
-
                 const compressed = await compressImageToBase64(file, 1280, 0.85);
                 const res = await fetch(CONFIG.API_PROXY_URL, {
                     method: 'POST',
@@ -2997,8 +2986,7 @@
                         mimeType: compressed.mimeType,
                         fileName: file.name || 'slip.jpg',
                         caption: captionText,
-                        driverDispatchText: latestDriverDispatchMessage,
-                        replyMarkup: inlineKeyboard
+                        driverDispatchText: latestDriverDispatchMessage
                     })
                 });
                 const data = await res.json();
@@ -3096,8 +3084,17 @@
             }
         }
 
+        let isBookingSubmitting = false;
         async function handleBookingSubmit(event) {
             event.preventDefault();
+            if (isBookingSubmitting) return;
+            const submitBtn = document.getElementById('book-submit-btn');
+            const origSubmitHtml = submitBtn ? submitBtn.innerHTML : '';
+            isBookingSubmitting = true;
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-lg"></i> <span>កំពុងដំណើរការ...</span>';
+            }
             const dict = translations[currentLang] || translations.km;
 
             const name = document.getElementById('book-name').value.trim();
@@ -3230,11 +3227,26 @@
                 startApprovalPolling(bookingId);
             } catch (err) {
                 updateModalTelegramStatus('error', 'Network Error');
+            } finally {
+                isBookingSubmitting = false;
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.innerHTML = origSubmitHtml;
+                }
             }
         }
 
+        let isDriverSubmitting = false;
         async function handleDriverSubmit(event) {
             event.preventDefault();
+            if (isDriverSubmitting) return;
+            const drvBtn = document.getElementById('drv-submit-btn');
+            const origDrvHtml = drvBtn ? drvBtn.innerHTML : '';
+            isDriverSubmitting = true;
+            if (drvBtn) {
+                drvBtn.disabled = true;
+                drvBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin text-lg"></i> <span>កំពុងផ្ញើ...</span>';
+            }
             const dict = translations[currentLang] || translations.km;
 
             const name = document.getElementById('drv-name').value.trim();
@@ -3269,6 +3281,12 @@
                 updateModalTelegramStatus(tgRes && tgRes.ok ? 'success' : 'error', tgRes?.description);
             } catch (err) {
                 updateModalTelegramStatus('error', 'Network Error');
+            } finally {
+                isDriverSubmitting = false;
+                if (drvBtn) {
+                    drvBtn.disabled = false;
+                    drvBtn.innerHTML = origDrvHtml;
+                }
             }
         }
 
@@ -3359,6 +3377,10 @@
                         if (data && data.found) {
                             st = data.status || st;
                             liveDriverInfo = data.driverInfo || liveDriverInfo;
+                            if (data.order && data.order.rating) {
+                                order.rating = data.order.rating;
+                                order.reviewText = data.order.reviewText || '';
+                            }
                             updateOrderStatusInStorage(cleanCode, st, liveDriverInfo);
                         }
                     } catch (e) {}
@@ -3566,13 +3588,37 @@
             }
         }
 
-        function copyTrackerBookingId() {
+        async function copyTextSafely(text) {
+            if (!text) return false;
+            try {
+                if (navigator.clipboard && window.isSecureContext) {
+                    await navigator.clipboard.writeText(text);
+                    return true;
+                }
+            } catch (e) {}
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.focus();
+                ta.select();
+                const ok = document.execCommand('copy');
+                document.body.removeChild(ta);
+                return ok;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        async function copyTrackerBookingId() {
             const rawText = document.getElementById('trk-display-id')?.textContent || '';
             const cleanId = rawText.replace('(Sample)', '').trim();
             if (!cleanId) return;
-            navigator.clipboard?.writeText(cleanId);
+            const ok = await copyTextSafely(cleanId);
             const btn = document.getElementById('trk-copy-id-btn');
-            if (btn) {
+            if (btn && ok) {
                 const orig = btn.innerHTML;
                 btn.innerHTML = '<i class="fa-solid fa-check text-emerald-600"></i> Copied';
                 setTimeout(() => { btn.innerHTML = orig; }, 1600);
@@ -3664,10 +3710,10 @@
             }
         }
 
-        function copyDepositAmount() {
-            navigator.clipboard?.writeText(currentEstDeposit.toFixed(2));
+        async function copyDepositAmount() {
+            const ok = await copyTextSafely(currentEstDeposit.toFixed(2));
             const btn = document.getElementById('btn-copy-amount');
-            if (btn) {
+            if (btn && ok) {
                 const orig = btn.innerHTML;
                 btn.innerHTML = '<i class="fa-solid fa-check"></i> <span>Copied $' + currentEstDeposit.toFixed(2) + '</span>';
                 setTimeout(() => { btn.innerHTML = orig; }, 1800);
@@ -3684,11 +3730,11 @@
             modal.classList.add('hidden'); modal.classList.remove('flex');
         }
 
-        function copyModalText() {
+        async function copyModalText() {
             if (!latestModalMessage) return;
-            navigator.clipboard?.writeText(latestModalMessage);
+            const ok = await copyTextSafely(latestModalMessage);
             const btn = document.getElementById('modal-copy-btn');
-            if (btn) {
+            if (btn && ok) {
                 const orig = btn.innerHTML;
                 btn.innerHTML = '<i class="fa-solid fa-check text-emerald-600"></i> <span>Copied!</span>';
                 setTimeout(() => { btn.innerHTML = orig; }, 1800);

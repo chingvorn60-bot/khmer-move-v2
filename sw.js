@@ -1,4 +1,4 @@
-const CACHE_NAME = 'khmer-move-pwa-v2';
+const CACHE_NAME = 'khmer-move-pwa-v3';
 const CORE_ASSETS = ['/', '/index.html', '/manifest.json'];
 const TRUSTED_CDN_HOSTS = [
   'cdn.tailwindcss.com',

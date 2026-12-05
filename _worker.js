@@ -1,24 +1,46 @@
 const DEFAULT_ALLOWED_ORIGINS = ['https://khmer-move.pages.dev'];
 
+const LOCAL_TRUCK_RATES = { '1.25T': 20, '2.5T': 35, '3.5T': 55, '5T': 85 };
+const EXTRA_KM_RATES = { '1.25T': 0.8, '2.5T': 1.2, '3.5T': 1.6, '5T': 2.2 };
+const PROVINCIAL_RATES = {
+  siem_reap: { '1.25T': 130, '2.5T': 185, '3.5T': 240, '5T': 320 },
+  sihanoukville: { '1.25T': 110, '2.5T': 160, '3.5T': 210, '5T': 280 },
+  battambang: { '1.25T': 125, '2.5T': 175, '3.5T': 230, '5T': 300 },
+  kampot_kep: { '1.25T': 85, '2.5T': 125, '3.5T': 165, '5T': 220 },
+  kampong_cham: { '1.25T': 75, '2.5T': 110, '3.5T': 145, '5T': 195 },
+  poipet_bmc: { '1.25T': 155, '2.5T': 215, '3.5T': 275, '5T': 360 },
+  svay_rieng: { '1.25T': 90, '2.5T': 130, '3.5T': 175, '5T': 235 },
+};
+const FLOOR_SURCHARGES = { ground: 0, stairs_2_3: 5, stairs_4_plus: 10 };
+const PROMO_CODES = {
+  KM10: { type: 'percent', value: 10 },
+  FIRST15: { type: 'percent', value: 15 },
+  SAVE5: { type: 'fixed', value: 5 },
+};
+
+const GEMINI_MODELS = ['gemini-3-flash-preview', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+
 function getCorsHeaders(request, env) {
   const origin = request?.headers?.get('Origin') || '';
   const configuredOrigin = env?.ALLOWED_ORIGIN || '';
-  let allowOrigin = '*';
-  if (configuredOrigin) {
-    allowOrigin = configuredOrigin;
-  } else if (
-    origin &&
-    (DEFAULT_ALLOWED_ORIGINS.includes(origin) ||
+  let allowOrigin = configuredOrigin || DEFAULT_ALLOWED_ORIGINS[0];
+
+  if (!configuredOrigin && origin) {
+    if (
+      DEFAULT_ALLOWED_ORIGINS.includes(origin) ||
       origin.endsWith('.khmer-move.pages.dev') ||
       origin.startsWith('http://localhost') ||
-      origin.startsWith('http://127.0.0.1'))
-  ) {
-    allowOrigin = origin;
+      origin.startsWith('http://127.0.0.1')
+    ) {
+      allowOrigin = origin;
+    }
   }
+
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, X-Telegram-Bot-Api-Secret-Token',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Telegram-Bot-Api-Secret-Token',
+    'Vary': 'Origin',
     'Content-Type': 'application/json',
   };
 }
@@ -45,18 +67,75 @@ function maskName(rawName) {
   return `${name[0]}***${name[name.length - 1]}`;
 }
 
-// Keep ONLY Telegram-allowed secret token characters (A-Z, a-z, 0-9, _, -)
 function sanitizeWebhookSecret(rawSecret) {
   return String(rawSecret || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 256);
 }
 
-// Mask phone numbers (Cambodia formats & 8-12 digit sequences) to prevent off-platform bypass
+function extractAdminKey(request, url) {
+  const authHeader = request?.headers?.get('Authorization') || '';
+  if (authHeader.toLowerCase().startsWith('bearer ')) {
+    return sanitizeWebhookSecret(authHeader.slice(7));
+  }
+  return sanitizeWebhookSecret(url.searchParams.get('key') || '');
+}
+
 function sanitizeChatText(rawText) {
   const text = String(rawText || '').trim();
   if (!text) return '';
   return text
     .replace(/(?:\+?855|0)\s*[1-9]\d[\s.-]?\d{2,3}[\s.-]?\d{3,4}/g, '[លាក់លេខការពារសុវត្ថិភាព]')
     .replace(/\b\d{8,12}\b/g, '[លាក់លេខការពារសុវត្ថិភាព]');
+}
+
+function validateAndCalculatePricing(details) {
+  if (!details || typeof details !== 'object') return details;
+  const meta = details.pricingMeta || {};
+  const truckCode = LOCAL_TRUCK_RATES[details.truckCode] ? details.truckCode : '1.25T';
+  const helpers = Math.min(6, Math.max(0, parseInt(details.helpers, 10) || 0));
+  const floorKey = FLOOR_SURCHARGES[meta.floorKey] !== undefined ? meta.floorKey : 'ground';
+  const addonsFee = Math.min(55, Math.max(0, Number(meta.addonsFee) || 0));
+
+  let baseAndDistanceFee = 0;
+  if (meta.routeMode === 'province') {
+    const prov = PROVINCIAL_RATES[meta.provinceKey] || PROVINCIAL_RATES.siem_reap;
+    baseAndDistanceFee = prov[truckCode] || 130;
+  } else {
+    const km = Math.min(500, Math.max(1, Number(meta.km) || 8));
+    const localBase = LOCAL_TRUCK_RATES[truckCode] || 20;
+    const perKmRate = EXTRA_KM_RATES[truckCode] || 0.8;
+    const extraKmFee = km > 10 ? Math.round((km - 10) * perKmRate) : 0;
+    baseAndDistanceFee = localBase + extraKmFee;
+  }
+
+  const subtotal = +(baseAndDistanceFee + helpers * 8 + FLOOR_SURCHARGES[floorKey] + addonsFee).toFixed(2);
+  const rawPromo = String(details.promoCode || '').trim().toUpperCase();
+  const promo = PROMO_CODES[rawPromo];
+  let discountAmount = 0;
+  let validPromoCode = '';
+
+  if (promo) {
+    validPromoCode = rawPromo;
+    discountAmount =
+      promo.type === 'percent'
+        ? +(subtotal * (promo.value / 100)).toFixed(2)
+        : Math.min(subtotal - 5, promo.value);
+    discountAmount = Math.max(0, discountAmount);
+  }
+
+  const total = Math.max(5, +(subtotal - discountAmount).toFixed(2));
+  const deposit15 = +(total * 0.15).toFixed(2);
+  const balance85 = +(total - deposit15).toFixed(2);
+
+  return {
+    ...details,
+    truckCode,
+    helpers,
+    promoCode: validPromoCode,
+    discountAmount,
+    total,
+    deposit15,
+    balance85,
+  };
 }
 
 function getStep3And4Keyboard(bookingId, driverDisplay = '') {
@@ -83,6 +162,42 @@ function getApproveKeyboard(bookingId) {
       ],
     ],
   };
+}
+
+async function callTelegramApi(botToken, method, bodyObj) {
+  try {
+    const res = await fetch(`https://api.telegram.org/bot${botToken}/${method}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(bodyObj),
+    });
+    const data = await res.json();
+    return { ok: Boolean(res.ok && data?.ok), data };
+  } catch (err) {
+    return { ok: false, data: { description: err?.message || 'Telegram network error' } };
+  }
+}
+
+async function callGeminiWithFallback(geminiKey, contents, generationConfig = {}) {
+  let lastError = 'Gemini API error';
+  for (const model of GEMINI_MODELS) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents, generationConfig }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return { ok: true, data };
+      }
+      lastError = await res.text();
+    } catch (err) {
+      lastError = err?.message || 'Network error';
+    }
+  }
+  return { ok: false, error: lastError };
 }
 
 // ============================================================================
@@ -126,6 +241,15 @@ async function ensureD1Tables(db) {
         message TEXT NOT NULL,
         created_at TEXT NOT NULL
       )`),
+      db.prepare(`CREATE TABLE IF NOT EXISTS drivers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        phone TEXT NOT NULL,
+        truck_type TEXT DEFAULT '',
+        plate TEXT DEFAULT '',
+        area TEXT DEFAULT '',
+        created_at TEXT NOT NULL
+      )`),
     ]);
 
     const extraCols = [
@@ -166,7 +290,7 @@ async function saveBookingRecord(env, bookingId, adminText = '', driverDispatchT
   if (!cleanId) return;
   if (await ensureD1Tables(env.DB)) {
     try {
-      const d = details || {};
+      const d = details ? validateAndCalculatePricing(details) : {};
       const cleanPhone = normalizePhone(d.phone || '');
       const hasHelpers = d.helpers !== undefined && d.helpers !== null && d.helpers !== '';
       const helpersVal = hasHelpers ? Math.max(0, parseInt(d.helpers, 10) || 0) : -1;
@@ -218,6 +342,28 @@ async function saveBookingRecord(env, bookingId, adminText = '', driverDispatchT
         )
         .run();
     } catch (e) {}
+  }
+}
+
+async function saveDriverRegistration(env, driverData) {
+  if (!(await ensureD1Tables(env.DB))) return false;
+  try {
+    await env.DB.prepare(
+      `INSERT INTO drivers (name, phone, truck_type, plate, area, created_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6)`
+    )
+      .bind(
+        String(driverData.name || '').slice(0, 120),
+        normalizePhone(driverData.phone || '').slice(0, 30),
+        String(driverData.truck || '').slice(0, 80),
+        String(driverData.plate || '').slice(0, 50),
+        String(driverData.area || '').slice(0, 200),
+        new Date().toISOString()
+      )
+      .run();
+    return true;
+  } catch (e) {
+    return false;
   }
 }
 
@@ -315,30 +461,30 @@ async function updateBookingStatusD1(env, bookingId, status, driverInfo = '', dr
 async function checkSlipWithGemini(geminiKey, base64Photo, mimeType, expectedDeposit) {
   if (!geminiKey || !base64Photo) return '';
   try {
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(geminiKey)}`;
-    const prompt = `Inspect this Cambodian bank payment receipt (ABA/ACLEDA/KHQR). Extract the paid amount, currency (USD or KHR), transaction status, and compare with expected deposit $${expectedDeposit} USD (1 USD ≈ 4,100 KHR). Respond strictly in JSON: {"paidAmount": number, "currency": "USD"|"KHR"|"UNKNOWN", "isSuccess": boolean, "isAmountSufficient": boolean, "khmerSummary": "1 short Khmer sentence summarizing amount & match status"}.`;
-    const res = await fetch(geminiUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              { text: prompt },
-              { inlineData: { mimeType: mimeType || 'image/jpeg', data: base64Photo } },
-            ],
-          },
-        ],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          temperature: 0.1,
-          maxOutputTokens: 180,
+    const depositHint = Number(expectedDeposit) > 0
+      ? `expected deposit $${Number(expectedDeposit).toFixed(2)} USD (1 USD ≈ 4,100 KHR)`
+      : `typical booking deposit in USD or KHR`;
+    const prompt = `Inspect this Cambodian bank payment receipt (ABA/ACLEDA/KHQR). Extract the paid amount, currency (USD or KHR), transaction status, and compare with ${depositHint}. Respond strictly in JSON: {"paidAmount": number, "currency": "USD"|"KHR"|"UNKNOWN", "isSuccess": boolean, "isAmountSufficient": boolean, "khmerSummary": "1 short Khmer sentence summarizing amount & match status"}.`;
+
+    const geminiRes = await callGeminiWithFallback(
+      geminiKey,
+      [
+        {
+          parts: [
+            { text: prompt },
+            { inlineData: { mimeType: mimeType || 'image/jpeg', data: base64Photo } },
+          ],
         },
-      }),
-    });
-    if (!res.ok) return '';
-    const data = await res.json();
-    const raw = (data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+      ],
+      {
+        responseMimeType: 'application/json',
+        temperature: 0.1,
+        maxOutputTokens: 180,
+      }
+    );
+
+    if (!geminiRes.ok) return '';
+    const raw = (geminiRes.data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
     const parsed = JSON.parse(raw.replace(/```json|```/gi, '').trim());
     const flag = parsed.isSuccess && parsed.isAmountSufficient ? '✅' : '⚠️';
     return `🤖 AI ពិនិត្យវិក្កយបត្រ ${flag}៖ ${parsed.khmerSummary || `${parsed.paidAmount} ${parsed.currency}`}`;
@@ -359,7 +505,12 @@ async function handleApiPost(request, env, corsHeaders) {
 
     const body = await request.json();
 
-    const isTelegramUpdate = Boolean(body && !body.action && ((body.callback_query && typeof body.callback_query === 'object') || (body.message && typeof body.message === 'object')));
+    const isTelegramUpdate = Boolean(
+      body &&
+        !body.action &&
+        ((body.callback_query && typeof body.callback_query === 'object') ||
+          (body.message && typeof body.message === 'object'))
+    );
     const cleanSecret = sanitizeWebhookSecret(env.TELEGRAM_WEBHOOK_SECRET);
     if (isTelegramUpdate) {
       if (!cleanSecret) {
@@ -385,10 +536,9 @@ async function handleApiPost(request, env, corsHeaders) {
       const botToken = env.TELEGRAM_BOT_TOKEN;
 
       if (botToken && cb.data === 'noop') {
-        await fetch(`https://api.telegram.org/bot${botToken}/answerCallbackQuery`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ callback_query_id: cb.id, text: 'រួចរាល់!' }),
+        await callTelegramApi(botToken, 'answerCallbackQuery', {
+          callback_query_id: cb.id,
+          text: 'រួចរាល់!',
         });
         return new Response(JSON.stringify({ ok: true }), { status: 200, headers: corsHeaders });
       }
@@ -410,14 +560,10 @@ async function handleApiPost(request, env, corsHeaders) {
           existingBooking.driver_chat_id &&
           existingBooking.driver_chat_id !== driverPersonalChatId
         ) {
-          await fetch(`https://api.telegram.org/bot${botToken}/answerCallbackQuery`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              callback_query_id: cb.id,
-              text: `⚠️ ការងារ #${bookingId} មានតៃកុងផ្សេងទទួលរួចហើយ!`,
-              show_alert: true,
-            }),
+          await callTelegramApi(botToken, 'answerCallbackQuery', {
+            callback_query_id: cb.id,
+            text: `⚠️ ការងារ #${bookingId} មានតៃកុងផ្សេងទទួលរួចហើយ!`,
+            show_alert: true,
           });
           return new Response(JSON.stringify({ ok: true }), { status: 200, headers: corsHeaders });
         }
@@ -430,14 +576,10 @@ async function handleApiPost(request, env, corsHeaders) {
         const driverInfoText = `🚛 តៃកុង៖ ${driverDisplay}`;
 
         await Promise.all([
-          fetch(`https://api.telegram.org/bot${botToken}/answerCallbackQuery`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              callback_query_id: cb.id,
-              text: `${statusLabel} (#${bookingId})`,
-              show_alert: false,
-            }),
+          callTelegramApi(botToken, 'answerCallbackQuery', {
+            callback_query_id: cb.id,
+            text: `${statusLabel} (#${bookingId})`,
+            show_alert: false,
           }),
           updateBookingStatusD1(env, bookingId, newStatus, driverInfoText, driverPersonalChatId),
         ]);
@@ -453,16 +595,12 @@ async function handleApiPost(request, env, corsHeaders) {
                   ],
                 };
 
-          await fetch(`https://api.telegram.org/bot${botToken}/editMessageText`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              chat_id: cb.message.chat.id,
-              message_id: cb.message.message_id,
-              text: origText,
-              disable_web_page_preview: true,
-              reply_markup: updatedKeyboard,
-            }),
+          await callTelegramApi(botToken, 'editMessageText', {
+            chat_id: cb.message.chat.id,
+            message_id: cb.message.message_id,
+            text: origText,
+            disable_web_page_preview: true,
+            reply_markup: updatedKeyboard,
           });
         }
 
@@ -471,35 +609,31 @@ async function handleApiPost(request, env, corsHeaders) {
             `✅ អ្នកបានទទួលការងារ #${bookingId} ដោយជោគជ័យ!`,
             '--------------------------------',
             existingBooking.customer_name ? `👤 ឈ្មោះភ្ញៀវ៖ ${existingBooking.customer_name}` : '',
-            existingBooking.customer_phone ? `📞 លេខទូរស័ព្ទភ្ញៀវ៖ ${existingBooking.customer_phone}` : '📞 សូមឆាតសួរលេខភ្ញៀវពី Admin (@ChingToEz)',
+            existingBooking.customer_phone
+              ? `📞 លេខទូរស័ព្ទភ្ញៀវ៖ ${existingBooking.customer_phone}`
+              : '📞 សូមឆាតសួរលេខភ្ញៀវពី Admin (@ChingToEz)',
             existingBooking.pickup ? `📍 ចំណុចលើក៖ ${existingBooking.pickup}` : '',
             existingBooking.dropoff ? `🏁 គោលដៅ៖ ${existingBooking.dropoff}` : '',
             existingBooking.booking_datetime ? `🕒 ម៉ោងណាត់៖ ${existingBooking.booking_datetime}` : '',
-            existingBooking.balance85 ? `💵 ប្រាក់ប្រមូលពីភ្ញៀវពេលដល់ (85%)៖ $${Number(existingBooking.balance85).toFixed(2)}` : '',
+            existingBooking.balance85
+              ? `💵 ប្រាក់ប្រមូលពីភ្ញៀវពេលដល់ (85%)៖ $${Number(existingBooking.balance85).toFixed(2)}`
+              : '',
             existingBooking.map_link ? `🗺️ ផែនទី៖ ${existingBooking.map_link}` : '',
             '--------------------------------',
             '💬 ប្រសិនបើភ្ញៀវផ្ញើសារក្នុងវេបសាយ Bot នឹងបញ្ជូនមកទីនេះដោយស្វ័យប្រវត្តិ (អាចវាយតបធម្មតា ឬ Reply បានភ្លាមៗ)។',
           ].filter(Boolean);
 
-          await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              chat_id: driverPersonalChatId,
-              text: dmLines.join('\n'),
-              disable_web_page_preview: true,
-            }),
+          await callTelegramApi(botToken, 'sendMessage', {
+            chat_id: driverPersonalChatId,
+            text: dmLines.join('\n'),
+            disable_web_page_preview: true,
           });
         }
 
         if (env.TELEGRAM_CHAT_ID) {
-          await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              chat_id: env.TELEGRAM_CHAT_ID,
-              text: `${statusLabel}\n🆔 Booking ID: #${bookingId}`,
-            }),
+          await callTelegramApi(botToken, 'sendMessage', {
+            chat_id: env.TELEGRAM_CHAT_ID,
+            text: `${statusLabel}\n🆔 Booking ID: #${bookingId}`,
           });
         }
 
@@ -509,29 +643,21 @@ async function handleApiPost(request, env, corsHeaders) {
       if (botToken && cb.data && cb.data.startsWith('approve|')) {
         const bookingId = normalizeBookingId(cb.data.split('|')[1] || '');
         await Promise.all([
-          fetch(`https://api.telegram.org/bot${botToken}/answerCallbackQuery`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              callback_query_id: cb.id,
-              text: `✅ បានផ្ទៀងផ្ទាត់ការកក់ #${bookingId} រួចរាល់!`,
-              show_alert: false,
-            }),
+          callTelegramApi(botToken, 'answerCallbackQuery', {
+            callback_query_id: cb.id,
+            text: `✅ បានផ្ទៀងផ្ទាត់ការកក់ #${bookingId} រួចរាល់!`,
+            show_alert: false,
           }),
           updateBookingStatusD1(env, bookingId, 'verified'),
         ]);
 
         const origCaption = cb.message?.caption || '';
         if (cb.message?.chat?.id && cb.message?.message_id) {
-          await fetch(`https://api.telegram.org/bot${botToken}/editMessageCaption`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              chat_id: cb.message.chat.id,
-              message_id: cb.message.message_id,
-              caption: origCaption.replace('(PENDING)', '(VERIFIED ✅)'),
-              reply_markup: getStep3And4Keyboard(bookingId),
-            }),
+          await callTelegramApi(botToken, 'editMessageCaption', {
+            chat_id: cb.message.chat.id,
+            message_id: cb.message.message_id,
+            caption: origCaption.replace('(PENDING)', '(VERIFIED ✅)'),
+            reply_markup: getStep3And4Keyboard(bookingId),
           });
         }
 
@@ -546,16 +672,18 @@ async function handleApiPost(request, env, corsHeaders) {
             }
           }
           if (dispatchText) {
-            await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                chat_id: driverChatId,
-                text: dispatchText,
-                disable_web_page_preview: true,
-                reply_markup: getStep3And4Keyboard(bookingId),
-              }),
+            const dispatchRes = await callTelegramApi(botToken, 'sendMessage', {
+              chat_id: driverChatId,
+              text: dispatchText,
+              disable_web_page_preview: true,
+              reply_markup: getStep3And4Keyboard(bookingId),
             });
+            if (!dispatchRes.ok && env.TELEGRAM_CHAT_ID) {
+              await callTelegramApi(botToken, 'sendMessage', {
+                chat_id: env.TELEGRAM_CHAT_ID,
+                text: `⚠️ មិនអាចបញ្ជូនការងារ #${bookingId} ទៅ Group តៃកុងបានទេ៖ ${dispatchRes.data?.description || 'Check DRIVER_CHAT_ID / Bot Admin'}`,
+              });
+            }
           }
         }
       }
@@ -607,7 +735,7 @@ async function handleApiPost(request, env, corsHeaders) {
     const action = body?.action;
 
     // ========================================================================
-    // 0B. SUBMIT DRIVER RATING & FEEDBACK AFTER COMPLETED DELIVERY
+    // 0B. SUBMIT DRIVER RATING & FEEDBACK (WITH VALIDATION)
     // ========================================================================
     if (action === 'submit_rating') {
       const bookingId = normalizeBookingId(body.bookingId);
@@ -619,28 +747,75 @@ async function handleApiPost(request, env, corsHeaders) {
           headers: corsHeaders,
         });
       }
-      if (await ensureD1Tables(env.DB)) {
-        await env.DB.prepare(
-          `UPDATE bookings SET rating = ?1, review_text = ?2, updated_at = ?3 WHERE id = ?4`
-        )
-          .bind(rating, reviewText, new Date().toISOString(), bookingId)
-          .run();
+
+      const existing = await getBookingRecord(env, bookingId);
+      if (!existing) {
+        return new Response(JSON.stringify({ ok: false, description: 'Booking not found' }), {
+          status: 404,
+          headers: corsHeaders,
+        });
       }
+      if (!['driver_assigned', 'completed'].includes(existing.status)) {
+        return new Response(JSON.stringify({ ok: false, description: 'Booking not eligible for rating yet' }), {
+          status: 400,
+          headers: corsHeaders,
+        });
+      }
+      if (Number(existing.rating) > 0) {
+        return new Response(JSON.stringify({ ok: false, description: 'Booking already rated' }), {
+          status: 409,
+          headers: corsHeaders,
+        });
+      }
+
+      await env.DB.prepare(
+        `UPDATE bookings SET rating = ?1, review_text = ?2, updated_at = ?3 WHERE id = ?4`
+      )
+        .bind(rating, reviewText, new Date().toISOString(), bookingId)
+        .run();
+
       if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {
         const stars = '⭐'.repeat(rating);
-        await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            chat_id: env.TELEGRAM_CHAT_ID,
-            text: `🌟 CUSTOMER REVIEW (#${bookingId})\nRating: ${stars} (${rating}/5)\nComment: ${reviewText || 'No comment'}`,
-          }),
+        await callTelegramApi(env.TELEGRAM_BOT_TOKEN, 'sendMessage', {
+          chat_id: env.TELEGRAM_CHAT_ID,
+          text: `🌟 CUSTOMER REVIEW (#${bookingId})\nRating: ${stars} (${rating}/5)\nComment: ${reviewText || 'No comment'}`,
         });
       }
       return new Response(JSON.stringify({ ok: true, rating, reviewText }), {
         status: 200,
         headers: corsHeaders,
       });
+    }
+
+    // ========================================================================
+    // 0C. REGISTER DRIVER PARTNER -> SAVE TO D1 & NOTIFY TELEGRAM
+    // ========================================================================
+    if (action === 'register_driver') {
+      const botToken = env.TELEGRAM_BOT_TOKEN;
+      const chatId = env.TELEGRAM_CHAT_ID;
+      const text = String(body.text || '').slice(0, 4000);
+      if (!body.name || !body.phone || !text.trim()) {
+        return new Response(JSON.stringify({ ok: false, description: 'Missing driver details' }), {
+          status: 400,
+          headers: corsHeaders,
+        });
+      }
+
+      await saveDriverRegistration(env, body);
+
+      if (!botToken || !chatId) {
+        return new Response(
+          JSON.stringify({ ok: false, description: 'Missing TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID' }),
+          { status: 500, headers: corsHeaders }
+        );
+      }
+
+      const tgRes = await callTelegramApi(botToken, 'sendMessage', {
+        chat_id: chatId,
+        text,
+        disable_web_page_preview: true,
+      });
+      return new Response(JSON.stringify(tgRes.data), { status: tgRes.ok ? 200 : 502, headers: corsHeaders });
     }
 
     // ========================================================================
@@ -662,14 +837,10 @@ async function handleApiPost(request, env, corsHeaders) {
       const targetChatId = savedBooking?.driver_chat_id || env.TELEGRAM_CHAT_ID;
 
       if (botToken && targetChatId) {
-        await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            chat_id: targetChatId,
-            text: `💬 [CHAT #${bookingId}] អតិថិជនផ្ញើសារ៖\n"${savedMsg.message}"\n\n👉 វាយសារតបធម្មតា ឬចុច Reply ដើម្បីឆ្លើយតបទៅអតិថិជនវិញ។`,
-            disable_web_page_preview: true,
-          }),
+        await callTelegramApi(botToken, 'sendMessage', {
+          chat_id: targetChatId,
+          text: `💬 [CHAT #${bookingId}] អតិថិជនផ្ញើសារ៖\n"${savedMsg.message}"\n\n👉 វាយសារតបធម្មតា ឬចុច Reply ដើម្បីឆ្លើយតបទៅអតិថិជនវិញ។`,
+          disable_web_page_preview: true,
         });
       }
 
@@ -677,7 +848,7 @@ async function handleApiPost(request, env, corsHeaders) {
     }
 
     // ========================================================================
-    // 1. SEND TEXT MESSAGE TO TELEGRAM & SAVE FULL BOOKING DETAILS IN D1
+    // 1. SEND TEXT MESSAGE TO TELEGRAM & SAVE VALIDATED BOOKING IN D1
     // ========================================================================
     if (action === 'send_message') {
       const botToken = env.TELEGRAM_BOT_TOKEN;
@@ -699,23 +870,30 @@ async function handleApiPost(request, env, corsHeaders) {
 
       const idMatch = text.match(/#(KM-[A-Z0-9]+)/i);
       const cleanBookingId = idMatch ? normalizeBookingId(idMatch[1]) : '';
+      let verifiedPricing = null;
       if (cleanBookingId) {
-        await saveBookingRecord(env, cleanBookingId, text, body.driverDispatchText || '', body.orderDetails || null);
+        verifiedPricing = body.orderDetails ? validateAndCalculatePricing(body.orderDetails) : null;
+        await saveBookingRecord(env, cleanBookingId, text, body.driverDispatchText || '', verifiedPricing);
       }
 
-      const payload = {
+      const tgRes = await callTelegramApi(botToken, 'sendMessage', {
         chat_id: chatId,
         text,
         disable_web_page_preview: true,
-      };
-
-      const tgRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
       });
-      const tgData = await tgRes.json();
-      return new Response(JSON.stringify(tgData), { status: tgRes.ok ? 200 : 502, headers: corsHeaders });
+
+      const responseBody = {
+        ...tgRes.data,
+        verifiedPricing: verifiedPricing
+          ? {
+              total: verifiedPricing.total,
+              deposit15: verifiedPricing.deposit15,
+              balance85: verifiedPricing.balance85,
+              promoCode: verifiedPricing.promoCode,
+            }
+          : undefined,
+      };
+      return new Response(JSON.stringify(responseBody), { status: tgRes.ok ? 200 : 502, headers: corsHeaders });
     }
 
     // ========================================================================
@@ -758,11 +936,16 @@ async function handleApiPost(request, env, corsHeaders) {
       }
 
       const cleanBookingId = normalizeBookingId(body.bookingId || '');
+      let expectedDeposit = body.expectedDeposit || '';
       if (cleanBookingId) {
         await saveBookingRecord(env, cleanBookingId, '', body.driverDispatchText || '', null, 'slip_submitted');
+        const saved = await getBookingRecord(env, cleanBookingId);
+        if (saved && Number(saved.deposit15) > 0) {
+          expectedDeposit = saved.deposit15;
+        }
       }
 
-      const aiNote = await checkSlipWithGemini(env.GEMINI_API_KEY, base64Data, mimeType, body.expectedDeposit || '');
+      const aiNote = await checkSlipWithGemini(env.GEMINI_API_KEY, base64Data, mimeType, expectedDeposit);
       const photoBlob = new Blob([bytes], { type: mimeType });
 
       let finalCaption = String(body.caption || '');
@@ -789,7 +972,7 @@ async function handleApiPost(request, env, corsHeaders) {
     }
 
     // ========================================================================
-    // 3. ANALYZE ROOM / CARGO IMAGE USING GEMINI AI
+    // 3. ANALYZE ROOM / CARGO IMAGE USING GEMINI AI (WITH FALLBACK)
     // ========================================================================
     if (action === 'analyze_image') {
       const geminiKey = env.GEMINI_API_KEY;
@@ -807,9 +990,9 @@ async function handleApiPost(request, env, corsHeaders) {
         );
       }
 
-      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(geminiKey)}`;
-      const geminiPayload = {
-        contents: [
+      const geminiRes = await callGeminiWithFallback(
+        geminiKey,
+        [
           {
             parts: [
               { text: String(body.prompt || 'Analyze this cargo image and recommend truck size.').slice(0, 1000) },
@@ -822,25 +1005,17 @@ async function handleApiPost(request, env, corsHeaders) {
             ],
           },
         ],
-        generationConfig: {
+        {
           responseMimeType: 'application/json',
           temperature: 0.2,
-        },
-      };
+        }
+      );
 
-      const gRes = await fetch(geminiUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(geminiPayload),
-      });
-
-      if (!gRes.ok) {
-        const errText = await gRes.text();
-        return new Response(JSON.stringify({ ok: false, error: errText }), { status: 502, headers: corsHeaders });
+      if (!geminiRes.ok) {
+        return new Response(JSON.stringify({ ok: false, error: geminiRes.error }), { status: 502, headers: corsHeaders });
       }
 
-      const gData = await gRes.json();
-      const rawText = gData?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+      const rawText = geminiRes.data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
       const cleaned = rawText.replace(/```json|```/gi, '').trim();
       let parsed = {};
       try {
@@ -901,10 +1076,10 @@ export default {
               { status: 500, headers: corsHeaders }
             );
           }
-          const providedKey = sanitizeWebhookSecret(url.searchParams.get('key') || '');
+          const providedKey = extractAdminKey(request, url);
           if (providedKey !== cleanSecret) {
             return new Response(
-              JSON.stringify({ ok: false, error: 'Unauthorized: append &key=YOUR_TELEGRAM_WEBHOOK_SECRET' }),
+              JSON.stringify({ ok: false, error: 'Unauthorized: provide Bearer token or &key=YOUR_TELEGRAM_WEBHOOK_SECRET' }),
               { status: 401, headers: corsHeaders }
             );
           }
@@ -959,7 +1134,7 @@ export default {
               { status: 500, headers: corsHeaders }
             );
           }
-          const providedKey = sanitizeWebhookSecret(url.searchParams.get('key') || '');
+          const providedKey = extractAdminKey(request, url);
           if (providedKey !== cleanSecret) {
             return new Response(
               JSON.stringify({ ok: false, error: 'Unauthorized admin key' }),
@@ -976,8 +1151,11 @@ export default {
             `SELECT id, status, driver_info, customer_name, customer_phone, pickup, dropoff, truck_code, helpers, booking_datetime, total, deposit15, balance85, promo_code, rating, review_text, updated_at
              FROM bookings ORDER BY updated_at DESC LIMIT 50`
           ).all();
+          const driversRows = await env.DB.prepare(
+            `SELECT id, name, phone, truck_type, plate, area, created_at FROM drivers ORDER BY id DESC LIMIT 50`
+          ).all();
           return new Response(
-            JSON.stringify({ ok: true, orders: rows?.results || [] }),
+            JSON.stringify({ ok: true, orders: rows?.results || [], drivers: driversRows?.results || [] }),
             { status: 200, headers: corsHeaders }
           );
         }
@@ -1063,7 +1241,7 @@ export default {
         return new Response(
           JSON.stringify({
             ok: true,
-            service: 'Khmer Move API Worker v2.6 (Hardened)',
+            service: 'Khmer Move API Worker v2.7 (Hardened)',
             keysConfigured: {
               GEMINI_API_KEY: Boolean(env.GEMINI_API_KEY),
               TELEGRAM_BOT_TOKEN: Boolean(env.TELEGRAM_BOT_TOKEN),
